@@ -45,6 +45,7 @@ public final class QuestManager {
                     "Hell Slime rises from below!\n"
                             + "Defeat it to reclaim an essence and earn Hell weapons.");
     private final Gamepanel gp;
+    public final BountyGuild bounties;
     private final QuestDefinition definition = QuestDefinition.WELL;
     private Stage stage = Stage.NOT_STARTED;
     private int kills, areaVersion, introPlayers, seenIntroVersion = -1, encounterVersion;
@@ -71,6 +72,7 @@ public final class QuestManager {
     /** Creates a QuestManager instance and initializes the state required by its collaborators. */
     public QuestManager(Gamepanel gp) {
         this.gp = gp;
+        bounties = new BountyGuild(gp);
     }
 
     /** Returns the current stage value. */
@@ -167,7 +169,7 @@ public final class QuestManager {
             stage = Stage.COMPLETE;
             for (Player member : gp.players)
                 if (member != null) {
-                    member.coin += definition.rewardCoins();
+                    member.receiveCoins(definition.rewardCoins());
                     member.grantExperience(definition.rewardExperience());
                     ItemType weapon = OBJ_rewardweapon.forClass(member.playerClass, false);
                     if (!member.addToInventory(ItemRegistry.create(weapon, gp)))

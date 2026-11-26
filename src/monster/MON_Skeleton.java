@@ -14,6 +14,13 @@ import java.util.*;
  * One recurring undead, three authored attacks. All simulation uses the existing fixed 60 Hz tick.
  */
 public final class MON_Skeleton extends Monster {
+    private VillageGuard guardVictim;
+    private boolean guardFirst, guardSecond;
+    private boolean roaming;
+
+    @Override
+    public boolean supportsVillageDefense() { return !departing; }
+
     public enum State {
         BURIED,
         EMERGING,
@@ -234,7 +241,7 @@ public final class MON_Skeleton extends Monster {
     }
 
     /** Begins the attack for MON_Skeleton. */
-    public boolean beginAttack(Attack next, Player target) {
+    public boolean beginAttack(Attack next, Entity target) {
         if (emerging()
                 || departing
                 || dying
@@ -242,13 +249,15 @@ public final class MON_Skeleton extends Monster {
                 || state == State.RECOVERING
                 || state == State.HURT
                 || cooldown > 0
-                || !SlimeMotion.activePlayer(gp, target)
+                || !SlimeMotion.activeTarget(gp, target)
                 || !attackSlot()) return false;
         if (next == Attack.RATTLING_LUNGE
                 && (spawnDay < SkeletonConfig.LUNGE_DAY || lungeCooldown > 0)) return false;
         if (next == Attack.DOUBLE_RAKE && (spawnDay < SkeletonConfig.RAKE_DAY || rakeCooldown > 0))
             return false;
         if (next == Attack.NONE) return false;
+        guardVictim = target instanceof VillageGuard guard ? guard : null;
+        guardFirst = guardSecond = false;
         direction =
                 SlimeMotion.facing(
                         SlimeMotion.centerX(target) - SlimeMotion.centerX(this),
@@ -308,6 +317,15 @@ public final class MON_Skeleton extends Monster {
     /** Performs the hit operation for MON_Skeleton. */
     private void hit(int base, boolean second, boolean lunge) {
         Rectangle box = attackBox(lunge);
+        double nightBonus = gp.lighting.cycle.night() ? 1 + SkeletonConfig.NIGHT_DAMAGE : 1;
+        int damage = (int) Math.round(base * nightBonus * (enraged ? 1 + SkeletonConfig.MOON_DAMAGE : 1));
+        gp.villageResidents.hostileHit(this, box, damage);
+        if (!(second ? guardSecond : guardFirst) && SlimeMotion.activeTarget(gp, guardVictim)
+                && box.intersects(SlimeMotion.body(guardVictim, guardVictim.worldX, guardVictim.worldY))) {
+            if (second) guardSecond = true;
+            else guardFirst = true;
+            guardVictim.receiveHostileHit(this, damage);
+        }
         int mask = second ? secondMask : hitMask;
         for (int i = 0; i < gp.players.length; i++) {
             Player p = gp.players[i];
@@ -315,16 +333,7 @@ public final class MON_Skeleton extends Monster {
             if (box.intersects(SlimeMotion.body(p, p.worldX, p.worldY))) {
                 mask |= 1 << i;
                 String bearing = direction;
-                double nightBonus = gp.lighting.cycle.night() ? 1 + SkeletonConfig.NIGHT_DAMAGE : 1;
-                SlimeMotion.hit(
-                        gp,
-                        this,
-                        p,
-                        (int)
-                                Math.round(
-                                        base
-                                                * nightBonus
-                                                * (enraged ? 1 + SkeletonConfig.MOON_DAMAGE : 1)));
+                SlimeMotion.hit(gp, this, p, damage);
                 direction = bearing;
             }
         }
@@ -400,8 +409,8 @@ public final class MON_Skeleton extends Monster {
         if (lungeCooldown > 0) lungeCooldown--;
         if (rakeCooldown > 0) rakeCooldown--;
         boolean night = gp.lighting.cycle.night();
-        Player p = findNearestPlayer();
-        boolean active = SlimeMotion.activePlayer(gp, p);
+        Entity p = defenseTarget();
+        boolean active = SlimeMotion.activeTarget(gp, p) && gp.villageDefense.mayPursue(this, p);
         double distance = active ? SlimeMotion.distance(this, p) : Double.POSITIVE_INFINITY;
         int detection = night ? SkeletonConfig.NIGHT_DETECTION + (enraged ? 1 : 0) : aggroRange;
         boolean visible =
@@ -415,7 +424,8 @@ public final class MON_Skeleton extends Monster {
                 night
                         && active
                         && investigationTicks > 0
-                        && distance <= (detection + 2) * gp.tileSize;
+                        && distance <= (detection + 2) * gp.tileSize
+                        && (visible || gp.villageDefense.containing(p) == null);
         if (visible || hunting) combatUntil = gp.currentTick + 10 * 60;
         if (visible && !committed()) {
             // Keep the last seen destination through brief foliage/terrain occlusion.
@@ -501,7 +511,15 @@ public final class MON_Skeleton extends Monster {
             tickCombatEffects();
             return;
         }
-        if (visible || hunting) {
+        var exit = !visible && !hunting ? protectedExit() : null;
+        roaming = false;
+        if (exit != null) {
+            investigationTicks = 0;
+            state = State.INVESTIGATING;
+            int ts = gp.tileSize;
+            moveToward(exit.col() * ts + ts / 2 - solidArea.x - solidArea.width / 2,
+                    exit.row() * ts + ts / 2 - solidArea.y - solidArea.height / 2);
+        } else if (visible || hunting) {
             state = State.CHASING;
             double range = distance / gp.tileSize;
             if (visible && range <= 1.25 && cooldown == 0) {
@@ -520,18 +538,20 @@ public final class MON_Skeleton extends Monster {
                     && lungeCooldown == 0) beginAttack(Attack.RATTLING_LUNGE, p);
             // A denied swarm attack slot must not leave the pursuer idle.
             if (!committed()) moveToward(p.worldX, p.worldY);
-        } else if (investigationTicks > 0) {
+        } else if (investigationTicks > 0 && gp.villageDefense.mayWanderAt(this, goalX, goalY)) {
+            roaming = true;
             state = State.INVESTIGATING;
             if (Math.hypot(worldX - goalX, worldY - goalY) < gp.tileSize) investigationTicks = 0;
             else moveToward(goalX, goalY);
         } else {
             state = State.WANDERING;
+            roaming = true;
             if (--wanderTimer <= 0) {
                 wanderTimer = 180 + random.nextInt(180);
                 goalX = worldX + random.nextInt(-2, 3) * gp.tileSize;
                 goalY = worldY + random.nextInt(-2, 3) * gp.tileSize;
             }
-            if (wanderTimer > 120) moveToward(goalX, goalY);
+            if (wanderTimer > 120 && gp.villageDefense.mayWanderAt(this, goalX, goalY)) moveToward(goalX, goalY);
         }
         animState =
                 committed()
@@ -565,19 +585,12 @@ public final class MON_Skeleton extends Monster {
         route.toward(this, x, y);
         int amount = speed;
         int beforeX = worldX, beforeY = worldY;
-        if (amount > 0)
-            SlimeMotion.move(
-                    gp,
-                    this,
-                    worldX
-                            + (direction.equals("right")
-                                    ? amount
-                                    : direction.equals("left") ? -amount : 0),
-                    worldY
-                            + (direction.equals("down")
-                                    ? amount
-                                    : direction.equals("up") ? -amount : 0),
-                    true);
+        double distance = Math.hypot(stepX, stepY);
+        double ratio = distance > 0 ? Math.min(1, amount / distance) : 0;
+        int tx = worldX + (int) Math.round(stepX * ratio);
+        int ty = worldY + (int) Math.round(stepY * ratio);
+        if (amount > 0 && (!roaming || gp.villageDefense.mayWanderAt(this, tx, ty)))
+            SlimeMotion.move(gp, this, tx, ty, true);
         if (amount > 0 && worldX == beforeX && worldY == beforeY) {
             // Terrain routing does not include moving swarm bodies. Slip around a blocked
             // neighbor rather than repeatedly pushing the same point; all steps still collide.
@@ -586,7 +599,8 @@ public final class MON_Skeleton extends Monster {
             for (int attempt = 0; attempt < 2; attempt++, side = -side) {
                 int sx = horizontal ? worldX : worldX + side * amount;
                 int sy = horizontal ? worldY + side * amount : worldY;
-                if (SlimeMotion.move(gp, this, sx, sy, true)) {
+                if ((!roaming || gp.villageDefense.mayWanderAt(this, sx, sy))
+                        && SlimeMotion.move(gp, this, sx, sy, true)) {
                     direction =
                             horizontal ? (side > 0 ? "down" : "up") : (side > 0 ? "right" : "left");
                     break;

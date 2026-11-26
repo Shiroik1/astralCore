@@ -30,11 +30,12 @@ public class WorldObject extends Entity {
     public final Rectangle blockRect; // world-space blocking box
     public final BuildingCatalog.Building building;
     public final Map<String, Integer> paletteOverrides;
-    private final List<Rectangle> extraFootprint;
+    private List<Rectangle> extraFootprint;
     private final List<BuildingLayer> buildingLayers;
     private final int[] emitterTimers;
     private final Rectangle reachRect; // world-space interaction box
-    private final ObjectArt.Sprite sprite, altSprite;
+    private ObjectArt.Sprite sprite, altSprite;
+    private int fenceMask;
     private float alpha = 1f;
     private int chopShakeTicks;
     private double chopShakeSign = 1;
@@ -62,8 +63,8 @@ public class WorldObject extends Entity {
 
     /** Preloads the trees for WorldObject. */
     public static void preloadTrees(Gamepanel gp) {
-        for (WorldObjectType type : WorldObjectType.values())
-            if (type.swaysInWind()) SwayCache.warm(type.sprite(gp));
+        for (var type : java.util.List.of(WorldObjectType.OAK_1,WorldObjectType.OAK_2,WorldObjectType.PINE_1,WorldObjectType.PINE_2))
+            SwayCache.warm(type.sprite(gp.tileSize));
     }
 
     /** Creates a WorldObject instance and initializes the state required by its collaborators. */
@@ -96,8 +97,8 @@ public class WorldObject extends Entity {
                         ? BuildingCatalog.get(buildingId, paletteOverrides, gp.tileSize)
                         : null;
         this.paletteOverrides = Map.copyOf(paletteOverrides);
-        this.sprite = usesBuilding ? building.sprite() : kind.sprite(gp);
-        this.altSprite = usesBuilding ? sprite : kind.altSprite(gp);
+        this.sprite = usesBuilding ? building.sprite() : kind.sprite(gp.tileSize);
+        this.altSprite = usesBuilding ? sprite : kind.altSprite(gp.tileSize);
         if (kind.swaysInWind()) SwayCache.warm(sprite);
         buildingLayers =
                 usesBuilding
@@ -132,12 +133,29 @@ public class WorldObject extends Entity {
         int ts = gp.tileSize;
         if (usesBuilding && building.door() != null) {
             reachRect = toWorld(building.door());
+        } else if (kind == WorldObjectType.BOUNTY_BOARD) {
+            reachRect = new Rectangle(col * ts + 4, row * ts + 4, ts - 8, ts - 8);
         } else if (kind == WorldObjectType.INN_EXIT) {
             reachRect = new Rectangle(worldX - ts / 2, worldY - ts / 4, ts, ts * 3 / 4);
         } else {
             reachRect = new Rectangle(blockRect);
             reachRect.grow(6, kind == WorldObjectType.HEALING_POND ? ts / 2 : 6);
         }
+    }
+
+    boolean connectFence(int mask){
+        if(fenceMask==mask)return false;
+        fenceMask=mask;
+        sprite=altSprite=art.FenceArt.sprite(kind,gp.tileSize,mask);
+        Rectangle[] strips=mask==0?new Rectangle[]{sprite.collision}:art.FenceArt.collision(gp.tileSize,mask);
+        solidArea.setBounds(strips[0]);
+        solidAreaDefaultX=solidArea.x;
+        solidAreaDefaultY=solidArea.y;
+        blockRect.setBounds(toWorld(solidArea));
+        extraFootprint=strips.length==2?List.of(toWorld(strips[1])):List.of();
+        reachRect.setBounds(blockRect);
+        reachRect.grow(6,6);
+        return true;
     }
 
     /** Resolves the to world result used by WorldObject. */
@@ -152,7 +170,8 @@ public class WorldObject extends Entity {
 
     /** Reports whether interactive for WorldObject. */
     public boolean isInteractive() {
-        return kind.behavior != WorldObjectType.Behavior.NONE;
+        return kind.behavior != WorldObjectType.Behavior.NONE
+                && (kind != WorldObjectType.BOUNTY_BOARD || gp.quests.bounties.enabled());
     }
 
     /** Resolves the spatial bounds result used by WorldObject. */
@@ -364,7 +383,7 @@ public class WorldObject extends Entity {
                             + random.nextFloat() * (emitter.maxSize() - emitter.minSize());
             Particle.emitAmbient(
                     gp,
-                    emitter.style(),
+                    Particle.Style.valueOf(emitter.style()),
                     emitter.color(),
                     size,
                     life,
@@ -461,6 +480,7 @@ public class WorldObject extends Entity {
             case EXIT_WELL -> gp.quests.leaveWell(p);
             case ENTER_INN -> InnInterior.enter(gp, p);
             case EXIT_INN -> InnInterior.leave(gp, p);
+            case BOUNTY_BOARD -> gp.quests.bounties.openBoard(p, this);
             case TEXT -> {
                 if (shown != null) {
                     gp.broadcastPlayerEvent(p.playerId, GameEventType.INTERACT, null, shown);
@@ -478,7 +498,7 @@ public class WorldObject extends Entity {
                     return;
                 }
                 state = 1;
-                p.coin += 5;
+                p.receiveCoins(5);
                 gp.broadcastPlayerEvent(
                         p.playerId,
                         GameEventType.PICKUP,

@@ -26,6 +26,33 @@ public class AssetSetter {
     public void setNPC() {
         if (gp.worldConfig.procedural()) {
             java.util.Arrays.fill(gp.npc, null);
+            int slot=0;
+            if(gp.generatedWorld!=null)for(var layout:gp.generatedWorld.villages()){
+                var saved=authoring.TownFiles.decode(layout.editorData());
+                for(var key:saved.stringPropertyNames().stream().filter(k->k.startsWith("npc.")).sorted().toList()){
+                    var profile=authoring.TownFiles.decode(saved.getProperty(key));
+                    var at=key.split("\\.");
+                    var npc=new entity.AuthoredNpc(gp,profile.getProperty("profileId"),profile);
+                    npc.placeAt(Integer.parseInt(at[1]),Integer.parseInt(at[2]));
+                    gp.npc[slot++]=npc;
+                }
+            }
+            return;
+        }
+        if(gp.tileM.town!=null){
+            java.util.Arrays.fill(gp.npc,null);
+            int slot=0;
+            for(String key:gp.tileM.town.stringPropertyNames().stream().sorted().toList()){
+                if(!key.startsWith("npc."))continue;
+                var at=key.split("\\.");
+                String id=gp.tileM.town.getProperty(key);
+                try {
+                    var data=authoring.TownFiles.read(authoring.TownFiles.path(AppPaths.mapFile("maps").toPath(),"characters",id));
+                    var npc=new entity.AuthoredNpc(gp,id,data);
+                    npc.placeAt(Integer.parseInt(at[1]),Integer.parseInt(at[2]));
+                    gp.npc[slot++]=npc;
+                } catch(java.io.IOException ex){throw new IllegalStateException("Cannot load NPC "+id,ex);}
+            }
             return;
         }
         int i = 0;

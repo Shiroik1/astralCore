@@ -1,0 +1,121 @@
+{
+  "id": "village-residents",
+  "start": "first",
+  "nodes": [
+    {
+      "id": "first",
+      "text": "I'm {name}. Welcome to {village}. Take a moment to get your bearings.",
+      "next": "greeting"
+    },
+    {
+      "id": "greeting",
+      "text": "Good to see you again, traveler.",
+      "next": "village"
+    },
+    {
+      "id": "village",
+      "text": "The plaza is where our paths cross, sooner or later.",
+      "next": "morning"
+    },
+    {
+      "id": "morning",
+      "text": "I like these first quiet minutes before the rest of the village stirs.",
+      "next": "evening"
+    },
+    {
+      "id": "evening",
+      "text": "The light on the palisade always looks warmer at this hour.",
+      "next": "sleeping"
+    },
+    {
+      "id": "sleeping",
+      "text": "They're resting.",
+      "next": "danger"
+    },
+    {
+      "id": "danger",
+      "text": "Stay close to the buildings. Let the guards handle this.",
+      "next": "background_young"
+    },
+    {
+      "id": "background_young",
+      "text": "I've only known life here. Some days I wonder what lies beyond the next valley.",
+      "next": "background_middle"
+    },
+    {
+      "id": "background_middle",
+      "text": "I've put down roots here. A place grows familiar one ordinary day at a time.",
+      "next": "background_elder"
+    },
+    {
+      "id": "background_elder",
+      "text": "The woods looked different when I was young. The path feels shorter every year.",
+      "next": "role_innkeeper"
+    },
+    {
+      "id": "role_innkeeper",
+      "text": "Welcome in. The company is usually better by the hearth.",
+      "next": "role_blacksmith"
+    },
+    {
+      "id": "role_blacksmith",
+      "text": "A good blade takes patience. Listen closely and the metal tells you when it's ready.",
+      "next": "role_shopkeeper"
+    },
+    {
+      "id": "role_shopkeeper",
+      "text": "I like to keep the counter tidy. It gives me time to remember who came by.",
+      "next": "role_bounty_guild"
+    },
+    {
+      "id": "role_bounty_guild",
+      "text": "I look after the village notice board. Adventurers are always welcome here.",
+      "next": "role_villager"
+    },
+    {
+      "id": "role_villager",
+      "text": "I was heading toward the plaza. You can tell the time by who you meet along the way.",
+      "next": "personality_cheerful"
+    },
+    {
+      "id": "personality_cheerful",
+      "text": "A new face is the best part of any day.",
+      "next": "personality_quiet"
+    },
+    {
+      "id": "personality_quiet",
+      "text": "It's peaceful here. I prefer it that way.",
+      "next": "personality_curious"
+    },
+    {
+      "id": "personality_curious",
+      "text": "What's the first thing you noticed when you came through the gate?",
+      "next": "personality_hardworking"
+    },
+    {
+      "id": "personality_hardworking",
+      "text": "A little care today saves a great deal of trouble tomorrow.",
+      "next": "personality_grumpy"
+    },
+    {
+      "id": "personality_grumpy",
+      "text": "Someone left the gate open again. At least the hinges still work.",
+      "next": "personality_wise"
+    },
+    {
+      "id": "personality_wise",
+      "text": "There's a difference between walking quickly and being in a hurry.",
+      "next": "personality_anxious"
+    },
+    {
+      "id": "personality_anxious",
+      "text": "I prefer to hear familiar footsteps after dark.",
+      "next": "personality_playful"
+    },
+    {
+      "id": "personality_playful",
+      "text": "I took the long way to the plaza and still arrived before my neighbor.",
+      "end": true
+    }
+  ]
+}

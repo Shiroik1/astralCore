@@ -155,7 +155,8 @@ public enum ItemType {
     ROPE("rope"),
     WOODEN_PALISADE("wooden_palisade"),
     WOODEN_GATE("wooden_gate"),
-    BROWN_LONGYI(art.CharacterOutfit.Slot.PANTS, "Plain Brown Longyi");
+    BROWN_LONGYI(art.CharacterOutfit.Slot.PANTS, "Plain Brown Longyi"),
+    VILLAGE_ROUNDSHIELD(art.PaladinGear.GATE, art.PaladinGear.Piece.SHIELD);
 
     final Class<? extends Entity> itemClass;
     final Function<Gamepanel, Entity> factory;

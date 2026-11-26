@@ -88,6 +88,14 @@ public class Gamepanel extends JPanel implements Runnable {
                                     world.generation.WorldConfig.GENERATOR_VERSION,
                                     newRegionDefaults)
                     : null;
+    private final world.generation.WorldSettings newWorldSettings =
+            generatedWorld == null
+                    ? world.generation.WorldSettings.of(
+                            newWorldDefaults,
+                            world.generation.WorldConfig.GENERATOR_VERSION,
+                            newRegionDefaults)
+                    : world.generation.WorldSettings.capture(this);
+    private final String newVillageBuildings = world.building.BuildSystem.generatedSnapshot(generatedWorld);
     public int maxWorldCol;
     public int maxWorldRow;
 
@@ -111,6 +119,10 @@ public class Gamepanel extends JPanel implements Runnable {
             new interaction.InteractionTargetResolver(this);
     public final crafting.CraftingManager crafting = new crafting.CraftingManager(this);
     public final world.building.BuildSystem buildings = new world.building.BuildSystem(this);
+    public final world.VillageDefense villageDefense = new world.VillageDefense(this);
+    public final world.VillageResidents villageResidents = new world.VillageResidents(this);
+    public final world.travel.Travelers travelers = new world.travel.Travelers(this);
+    public final service.VillageServices villageServices = new service.VillageServices(this);
     Config config = new Config(this);
     private volatile Thread gameThread;
     public int hitStopCounter = 0;
@@ -214,6 +226,9 @@ public class Gamepanel extends JPanel implements Runnable {
             assetSetter.setNPC();
             assetSetter.setInteractiveTile();
             buildings.load();
+            villageDefense.install();
+            villageResidents.install(null);
+            travelers.install(null);
             chunks.update();
             if (!isNetworked) crafting.ensureWorld();
             assetSetter.setMonster();
@@ -247,11 +262,20 @@ public class Gamepanel extends JPanel implements Runnable {
      * Save/network loading only: choose a pinned generator before restoring any persistent changes.
      */
     public void installGeneration(world.generation.WorldSettings settings) {
+        installGeneration(settings, null);
+    }
+
+    public void installGeneration(world.generation.WorldSettings settings, String savedBuildings) {
+        installGeneration(settings, savedBuildings, null);
+    }
+
+    private void installGeneration(world.generation.WorldSettings settings, String savedBuildings, String initial) {
         var next = settings.config();
         var regionConfig = settings.generation();
         if (next.procedural() && worldPalette == null)
             worldPalette = new world.generation.WorldPalette(this);
-        boolean same = settings.encode().equals(generationSettingsJson());
+        String encodedSettings = settings.encode();
+        boolean same = encodedSettings.equals(generationSettingsJson());
         var plan =
                 next.procedural()
                         ? (same
@@ -265,20 +289,32 @@ public class Gamepanel extends JPanel implements Runnable {
                                                 regionConfig,
                                                 settings.nest(),
                                                 settings.elevation(),
-                                                settings.cliffs()))
+                                                settings.cliffs(),
+                                                settings.settlements(),
+                                                settings.villages()))
                         : null;
         quests.reset();
         crafting.reset();
         worldConfig = next;
         generatedWorld = plan;
-        generationSettingsJson = settings.encode();
+        generationSettingsJson = plan != null && settings.settlementPlans == null
+                && settings.generatorVersion >= world.generation.SettlementConfig.FIRST_GENERATOR_VERSION
+                ? world.generation.WorldSettings.capture(this).encode() : encodedSettings;
         if (plan != null) {
             if (!same) tileM.applyGenerated(plan);
         } else tileM.reloadAuthored();
         SceneryLoader.load(this);
         grass.load();
         grassEditor.stop();
-        buildings.load();
+        if (savedBuildings != null) buildings.restore(savedBuildings);
+        else if (initial != null) buildings.load(initial);
+        else buildings.load();
+        if (plan != null) plan.villageProtection().reset();
+        villageDefense.install();
+        villageResidents.clear();
+        travelers.install(null);
+        villageServices.install(null);
+        quests.bounties.clear();
         assetSetter.setNPC();
     }
 
@@ -286,11 +322,9 @@ public class Gamepanel extends JPanel implements Runnable {
     public void prepareNewWorld() {
         memorials.reset();
         lighting.cycle.restore(1, world.DayCycle.START_HOUR / 24, 0);
-        installGeneration(
-                world.generation.WorldSettings.of(
-                        newWorldDefaults,
-                        world.generation.WorldConfig.GENERATOR_VERSION,
-                        newRegionDefaults));
+        tileM.townId=System.getProperty("astral.town","");
+        installGeneration(newWorldSettings, null, newVillageBuildings);
+        villageResidents.install(null);
         slimeNest.reset();
     }
 
@@ -328,6 +362,11 @@ public class Gamepanel extends JPanel implements Runnable {
         grass.load();
         grassEditor.stop();
         buildings.load();
+        villageDefense.install();
+        villageResidents.install(null);
+        travelers.install(null);
+        villageServices.install(null);
+        quests.bounties.clear();
         for (Player p : players)
             if (p != null) {
                 p.resetForSceneTransition();
@@ -533,7 +572,9 @@ public class Gamepanel extends JPanel implements Runnable {
                     java.util.Arrays.fill(
                             keyH.skillKeyPressed,
                             false); // skill presses are one-shot: consumed at capture
-                    if (local.merchantOpen
+                    if (quests.bounties.blocks(local)
+                            || local.shopChangedInputTick == currentTick
+                            || local.merchantOpen
                             || inventoryOpen
                             || ui.game.blocksWorld()
                             || ui.game.pointerOverHotbar()
@@ -591,6 +632,12 @@ public class Gamepanel extends JPanel implements Runnable {
 
                 boolean simulateWorld = !isNetworked || isHost;
                 if (simulateWorld && !arena.training) slimeSpawner.update();
+                if (simulateWorld) villageDefense.update();
+                if (simulateWorld) {
+                    villageResidents.update();
+                    travelers.update();
+                }
+                if (simulateWorld) quests.bounties.visit(local);
                 if (simulateWorld) world.GroundLoot.update(this);
 
                 long entityStart = performance.start();
@@ -705,9 +752,9 @@ public class Gamepanel extends JPanel implements Runnable {
                 world.TerrainHeightResolver.updateCameras(this);
                 tileM.prepareView();
                 grass.prepareView();
+                buildings.prepareVisibleCaches();
             }
             chunks.indexEntities();
-            buildings.prepareVisibleCaches();
             updateScreenShake();
             saves.tick();
             // Keep the local scene active between updates, including when a frame is skipped.
@@ -853,6 +900,9 @@ public class Gamepanel extends JPanel implements Runnable {
                 Prof.lap(2);
 
                 // ADD ENTITIES TO THE LIST
+                villageDefense.addDrawLayers(entityList);
+                villageResidents.addDrawLayers(entityList);
+                travelers.addDrawLayers(entityList);
                 for (Player p : players) {
                     if (p != null && p.inWell == quests.inDungeon()) {
                         entityList.add(p);
@@ -940,6 +990,7 @@ public class Gamepanel extends JPanel implements Runnable {
                     lighting.draw(g2, shakeOffsetX, shakeOffsetY);
                 }
                 performance.end(PerformanceMetrics.Section.LIGHTING, lightStart);
+                if (outdoors) world.generation.SettlementDebugOverlay.draw(this, g2);
                 Prof.lap(5);
             }
             // Direct captures still include the UI. The live presenter draws it into its own layer.
@@ -1329,6 +1380,10 @@ public class Gamepanel extends JPanel implements Runnable {
     private void removeDefeatedMonster(int index) {
         Monster defeated = monster[index];
         if (defeated == null || defeated.alive) return;
+        if (defeated.suppressDefeatRewards()) {
+            monster[index] = null;
+            return;
+        }
         slimeSpawner.onMonsterDefeated(defeated);
         if (!(defeated instanceof monster.MON_Skeleton skeleton && skeleton.departing))
             defeated.checkDrop();
@@ -1363,6 +1418,15 @@ public class Gamepanel extends JPanel implements Runnable {
 
     // The ONLY place input handlers run. The EDT just records; this drains on the game thread.
     /** Performs the process input operation for Gamepanel. */
+    public void advanceToMorning(int hour) {
+        var advance = lighting.cycle.advanceToNextHour(hour);
+        lighting.worldTimeAdvanced();
+        villageDefense.worldTimeAdvanced(advance);
+        villageResidents.worldTimeAdvanced(advance);
+        travelers.worldTimeAdvanced(advance);
+        quests.bounties.worldTimeAdvanced(advance);
+    }
+
     private void processInput() {
         mouseH.leftClicked = false; // one-shot flags live exactly one tick
         mouseH.rightClicked = false;

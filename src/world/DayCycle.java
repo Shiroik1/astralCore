@@ -76,6 +76,20 @@ public final class DayCycle {
         }
     }
 
+    public record Advance(int previousDay, int day, float previousHour, float hour, long skippedTicks) {}
+
+    public Advance advanceToNextHour(int wakeHour) {
+        if (wakeHour < 0 || wakeHour > 23) throw new IllegalArgumentException("Invalid wake hour");
+        int previousDay = day;
+        float previousHour = hour();
+        double wakeTime = wakeHour / 24.0;
+        boolean crossesMidnight = time >= wakeTime;
+        long ticks = Math.round((wakeTime - time + (crossesMidnight ? 1 : 0)) * TICKS_PER_DAY);
+        if (crossesMidnight && day < Integer.MAX_VALUE) day++;
+        time = wakeTime;
+        return new Advance(previousDay, day, previousHour, wakeHour, ticks);
+    }
+
     /** Resolves the time result used by DayCycle. */
     public float time() {
         return (float) time;

@@ -39,6 +39,10 @@ public final class SlimeMotion {
 
     /** Evaluates the clear condition for SlimeMotion. */
     public static boolean clear(Gamepanel g, Rectangle b) {
+        return clear(g,b,null);
+    }
+
+    public static boolean clear(Gamepanel g,Rectangle b,Entity ignoredNpc) {
         long performanceStart = g.performance.start();
         try {
             if (g.tileM.blocksMovement(b.x, b.y, b.x + b.width - 1, b.y + b.height - 1))
@@ -50,7 +54,7 @@ public final class SlimeMotion {
                 if (t != null && t.collision && b.intersects(body(t, t.worldX, t.worldY)))
                     return false;
             for (var n : g.npc)
-                if (n != null && b.intersects(body(n, n.worldX, n.worldY))) return false;
+                if (n != null && n != ignoredNpc && b.intersects(body(n, n.worldX, n.worldY))) return false;
             for (var o : g.obj)
                 if (o != null && o.collision && b.intersects(body(o, o.worldX, o.worldY)))
                     return false;
@@ -75,7 +79,7 @@ public final class SlimeMotion {
     }
 
     /** Pixel substeps prevent fast leaps/projectiles tunnelling through walls or stations. */
-    public static boolean move(Gamepanel g, Monster m, int tx, int ty, boolean separate) {
+    public static boolean move(Gamepanel g, Entity m, int tx, int ty, boolean separate) {
         int x = m.worldX,
                 y = m.worldY,
                 dx = tx - x,
@@ -85,6 +89,7 @@ public final class SlimeMotion {
             int nx = x + dx * i / n, ny = y + dy * i / n;
             Rectangle b = body(m, nx, ny);
             if (!clear(g, b)) return false;
+            if (m instanceof VillageGuard && g.villageDefense.blocksGuardMovement(m, b)) return false;
             if (separate)
                 for (Monster other : g.monster)
                     if (other != null
@@ -101,6 +106,11 @@ public final class SlimeMotion {
     /** Evaluates the active player condition for SlimeMotion. */
     public static boolean activePlayer(Gamepanel g, Player p) {
         return p != null && !p.isDead && p.inWell == g.quests.inDungeon();
+    }
+
+    public static boolean activeTarget(Gamepanel g, Entity target) {
+        return target instanceof Player p ? activePlayer(g, p)
+                : target instanceof VillageGuard guard && guard.living() && g.villageDefense.active(guard);
     }
 
     /** Performs the hit operation for SlimeMotion. */

@@ -1,0 +1,40 @@
+{
+  "inn_1": {
+    "role": "INN",
+    "entrance": {
+      "col": 20,
+      "row": 15,
+      "facing": "SOUTH"
+    }
+  },
+  "plaza_smithy": {
+    "minGeneratorVersion": 18,
+    "role": "BLACKSMITH",
+    "entrance": {
+      "col": 0,
+      "row": 2,
+      "facing": "WEST"
+    },
+    "npcAnchors": {
+      "work_station": {
+        "col": 2,
+        "row": 2
+      }
+    }
+  },
+  "plaza_store": {
+    "minGeneratorVersion": 18,
+    "role": "GENERAL_SHOP",
+    "entrance": {
+      "col": 5,
+      "row": 2,
+      "facing": "EAST"
+    },
+    "npcAnchors": {
+      "shop_counter": {
+        "col": 2,
+        "row": 2
+      }
+    }
+  }
+}

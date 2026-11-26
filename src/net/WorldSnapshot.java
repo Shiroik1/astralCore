@@ -3,6 +3,7 @@ package net;
 public class WorldSnapshot {
     public String deathMemorials;
     public String generationSettings;
+    public String villageDoors;
     public long tick;
     public boolean inWellArea;
     public WorldSnapshot otherArea;

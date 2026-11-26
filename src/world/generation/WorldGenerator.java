@@ -1,5 +1,7 @@
 package world.generation;
 
+import java.util.List;
+
 /** Planning happens once for the finite world, before any cached rendering chunks are baked. */
 public final class WorldGenerator {
     /** Resolves the generate result used by WorldGenerator. */
@@ -78,6 +80,23 @@ public final class WorldGenerator {
             NestConfig nest,
             ElevationConfig elevation,
             CliffFormationConfig cliffs) {
+        return generate(config, palette, tileSize, version, generation, nest, elevation, cliffs, null, null);
+    }
+
+    public GeneratedWorld generate(
+            WorldConfig config,
+            WorldPalette palette,
+            int tileSize,
+            int version,
+            GenerationConfig generation,
+            NestConfig nest,
+            ElevationConfig elevation,
+            CliffFormationConfig cliffs,
+            List<SettlementInstance> savedSettlements,
+            List<VillageLayout> savedVillages) {
+        SettlementConfig settlements = savedSettlements == null && config.procedural()
+                && version >= SettlementConfig.FIRST_GENERATOR_VERSION
+                ? SettlementConfig.developmentDefaults(version) : null;
         return generate(
                 config,
                 palette,
@@ -87,6 +106,9 @@ public final class WorldGenerator {
                 nest,
                 elevation,
                 cliffs,
+                settlements,
+                savedSettlements,
+                savedVillages,
                 CliffFormationConfig.MAX_FORMATIONS);
     }
 
@@ -100,6 +122,9 @@ public final class WorldGenerator {
             NestConfig nest,
             ElevationConfig elevation,
             CliffFormationConfig cliffs,
+            SettlementConfig settlements,
+            List<SettlementInstance> savedSettlements,
+            List<VillageLayout> savedVillages,
             int formationLimit) {
         if (tileSize < 16
                 || (long) Math.max(config.width(), config.height()) * tileSize > Integer.MAX_VALUE)
@@ -113,10 +138,20 @@ public final class WorldGenerator {
         if (version >= 6) new StarterResourcePlanner().reserve(world, palette, tileSize);
         new TerrainGenerator().generate(world, noise);
         if (version >= 9) new WorldBoundaryGenerator().generate(world, noise);
-        new PondGenerator().generate(world, noise);
-        new CobblePatchGenerator().generate(world, noise);
+        boolean earlyVillage = version >= VillageConfig.LARGE_VILLAGE_VERSION && config.procedural();
+        boolean villagesEnabled = version >= SettlementConfig.FIRST_GENERATOR_VERSION && config.procedural();
+        if (earlyVillage) SettlementPlanner.prepare(world, palette, tileSize, settlements, savedSettlements);
+        else {
+            new PondGenerator().generate(world, noise);
+            new CobblePatchGenerator().generate(world, noise);
+        }
         if (version >= 8) new SlimeNestPlanner().generate(world, noise);
         else if (version >= 5) new LegacySlimeNestPlanner().generate(world, noise);
+        if (earlyVillage) {
+            // Place water and incidental paving around the reserved village and its approach.
+            new PondGenerator().generate(world, noise);
+            new CobblePatchGenerator().generate(world, noise);
+        } else if (villagesEnabled) SettlementPlanner.prepare(world, palette, tileSize, settlements, savedSettlements);
         if (version >= 10) new InlandCliffPlanner().generate(world, noise, formationLimit);
         else if (version >= 9) new ElevationGenerator().generate(world, noise);
         if (version < 6) {
@@ -152,6 +187,9 @@ public final class WorldGenerator {
                             nest,
                             elevation,
                             cliffs,
+                            settlements,
+                            world.settlements().all(),
+                            savedVillages,
                             Math.min(formationLimit - 1, stats.formations() - 1));
                 throw new IllegalStateException(
                         "Insufficient terrain/scenery access (ponds="
@@ -161,6 +199,9 @@ public final class WorldGenerator {
             }
         }
         if (version >= 9) new TerrainAccessibilityValidator().finish(world);
+        if (version >= SettlementConfig.FIRST_GENERATOR_VERSION) SettlementPlanner.validate(world);
+        if (version >= VillageConfig.FIRST_VERSION && config.procedural())
+            VillagePlanner.finish(world, savedVillages);
         RegionDebug.log(world);
         return world;
     }

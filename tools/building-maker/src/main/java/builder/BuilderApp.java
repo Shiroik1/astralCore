@@ -193,6 +193,8 @@ public final class BuilderApp extends Application {
         zoom.setPrefWidth(120);
         ToolBar toolbar =
                 new ToolBar(
+                        button("Character Creator", () -> new CharacterStudio(project).show()),
+                        button("Town editor", () -> new TownStudio(project).level()),
                         newButton,
                         openButton,
                         saveButton,

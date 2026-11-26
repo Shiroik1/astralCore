@@ -15,7 +15,7 @@
         <dependency><groupId>org.openjfx</groupId><artifactId>javafx-swing</artifactId><version>${javafx.version}</version></dependency>
     </dependencies>
     <build>
-        <resources><resource><directory>${project.basedir}/../../res</directory><includes><include>building/**</include></includes></resource></resources>
+        <resources><resource><directory>src/main/resources</directory></resource><resource><directory>${project.basedir}/../../res</directory><includes><include>building/**</include><include>equipment/**</include><include>village/services.json</include><include>hair/**</include><include>crafting/**</include><include>scenery/**</include><include>ground/**</include></includes></resource></resources>
         <plugins>
             <plugin>
                 <groupId>org.codehaus.mojo</groupId><artifactId>build-helper-maven-plugin</artifactId><version>3.6.0</version>
@@ -27,10 +27,11 @@
                 <groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>3.13.0</version>
                 <configuration>
                     <includes>
-                        <include>builder/**/*.java</include><include>building/**/*.java</include>
+                        <include>authoring/**/*.java</include><include>builder/**/*.java</include><include>building/**/*.java</include>
+                        <include>world/WorldObjectType.java</include><include>world/generation/HeightMap.java</include><include>art/ObjectArt.java</include><include>art/FenceArt.java</include><include>art/BuildingCatalog.java</include><include>art/CraftingIcon.java</include>
                         <include>art/InteractionOutline.java</include><include>art/BuildGeometry.java</include><include>art/BuildTextures.java</include><include>art/PalisadeArt.java</include><include>main/MiniJson.java</include>
                     </includes>
-                    <implicit>none</implicit>
+                    <implicit>class</implicit>
                 </configuration>
             </plugin>
             <plugin>

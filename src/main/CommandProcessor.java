@@ -104,6 +104,22 @@ public class CommandProcessor {
             }
             case "performance", "chunks" ->
                     reply(gp.performance.command(args.length > 1 ? args[1] : "toggle"), INFO);
+            case "travelers" -> {
+                if (!Boolean.getBoolean("astral.dev")) reply("Enable -Dastral.dev=true", ERROR);
+                else for (String line : gp.travelers.debug().split("\n")) reply(line, INFO);
+            }
+            case "settlements" -> {
+                if (!Boolean.getBoolean("astral.dev")) {
+                    reply("Enable -Dastral.dev=true", ERROR);
+                    break;
+                }
+                try {
+                    reply(world.generation.SettlementDebugOverlay.command(gp,
+                            args.length > 1 ? args[1] : "toggle"), INFO);
+                } catch (IllegalArgumentException e) {
+                    reply(e.getMessage(), ERROR);
+                }
+            }
             case "skeletons" -> {
                 if (args.length == 3 && args[1].equals("day") && Boolean.getBoolean("astral.dev")) {
                     try {
@@ -145,6 +161,7 @@ public class CommandProcessor {
             reply(
                     "/regenworld <long seed> (offline procedural world), /nest (planned encounter"
                         + " coordinates), /elevation [height|formations|edges|boundary|access],"
+                        + " /settlements [on|off|status], /travelers,"
                         + " /encounters [on|off|fast|normal|now], /performance [on|off|reset|grid],"
                         + " /skeletons [on|off|now|day <n>]",
                     INFO);

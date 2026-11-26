@@ -145,6 +145,16 @@ public class GameServer {
 
             JoinAccepted accepted = new JoinAccepted();
             accepted.assignedPlayerId = assignedId;
+            if (gp.buildings.hasNetworkVillage()) {
+                try {
+                    accepted.villageWorld = gp.generationSettingsJson();
+                    accepted.villageBuildings = gp.buildings.networkBuildings();
+                } catch (java.io.IOException e) {
+                    main.Log.warn("[VILLAGES] Could not send village buildings. " + e.getMessage());
+                    conn.close();
+                    continue;
+                }
+            }
             conn.sendTCP(accepted);
         }
 

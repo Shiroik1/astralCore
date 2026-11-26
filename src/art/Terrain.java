@@ -10,5 +10,11 @@ public enum Terrain {
     RIM,
     LEDGE,
     STEPS,
-    MOSS_PATH
+    MOSS_PATH,
+    LEDGE_WEST,
+    LEDGE_EAST;
+
+    public boolean ledge(){
+        return this==LEDGE || this==LEDGE_WEST || this==LEDGE_EAST;
+    }
 }

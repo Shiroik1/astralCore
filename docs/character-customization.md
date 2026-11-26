@@ -1,17 +1,10 @@
-# Character creation and hair
+# Character customization
 
-The creation flow is **slot → name → class/preset → hairstyle/color → create**.
-All navigation and selection buttons work with the mouse; typing a name still uses
-the keyboard. The slot picker supports create, continue, and confirmed deletion.
+The appearance screen offers two hair collections, nine eye styles, three mustaches, and four beards. Mustaches and beards can be worn together or removed independently. Each feature has its own choice of the 20 hair palette colors. All options work with either character preset.
 
-The appearance screen has two reference collections of 20 styles each. Every style
-is available with either preset and every class. Click a tile, a color swatch, or
-Front / Side / Back to inspect it. Back returns to class selection and preserves
-the selected hair. Hair is previewed without headwear; Mage hats remain separate
-equipment in the game.
+Click a category, style, and swatch. Front, Side, and Back rotate the preview. Tab changes category, A/D or the arrow keys change the style, W/S changes the color, and Q/E rotates. Enter creates the character and Escape returns to naming.
 
-Keyboard alternatives: A/D or left/right change hair, W/S or up/down change color,
-Q/E rotate, Tab switches collections, Enter creates, and Escape returns to class.
+The eye and facial-hair silhouettes are redrawn from the reference sheets in the head rig’s Java2D coordinates. Player sprites, creator previews, and NPCs share the same shapes and shading. Village appearance profiles in `res/village/residents.json` can specify `eyes`, `eyeColor`, `mustache`, `mustacheColor`, `beard`, and `beardColor`. Zero selects normal eyes, no facial hair, or the first palette color, respectively.
 
 ## Reference mapping
 

@@ -24,6 +24,8 @@ public final class CharacterArt {
     public static final class Look {
         public Color skin = new Color(0xFBDDC6);
         public Color eye = new Color(0x56403F);
+        public FaceArt face;
+        public boolean closedSmile;
         public Color blush = new Color(0xF4A99A);
         public WeaponArt.Kind weapon = WeaponArt.Kind.NONE; // held weapon
         public RangerGear rangerBow, rangerOutfit;
@@ -904,7 +906,28 @@ public final class CharacterArt {
         softPart(g, headShape, look.skin);
         if (side) fillSoft(g, ellipse(32, 27, 3.7f, 3.8f), lighten(look.skin, 0.14f));
         g.setColor(look.eye);
-        if (side) {
+        if (look.closedSmile && !back) {
+            var stroke = g.getStroke();
+            g.setStroke(new BasicStroke(1.35f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            var expression = new Path2D.Float();
+            if (side) {
+                expression.moveTo(42, 26);
+                expression.quadTo(44.5, 22.5, 47, 26);
+                expression.moveTo(44.5, 29);
+                expression.quadTo(46.8, 31.7, 49, 28.8);
+            } else {
+                expression.moveTo(21.5, 26);
+                expression.quadTo(24.7, 21.8, 28, 26);
+                expression.moveTo(36, 26);
+                expression.quadTo(39.3, 21.8, 42.5, 26);
+                expression.moveTo(28.5, 29.2);
+                expression.quadTo(32, 33, 35.5, 29.2);
+            }
+            g.draw(expression);
+            g.setStroke(stroke);
+        } else if (look.face != null && !back) {
+            look.face.draw(g, side);
+        } else if (side) {
             g.fill(new RoundRectangle2D.Float(43.2f, 22, 3.1f, 7.3f, 3.1f, 3.1f));
         } else if (!back) {
             g.fill(new RoundRectangle2D.Float(23, 22, 3.6f, 7.3f, 3.6f, 3.6f));

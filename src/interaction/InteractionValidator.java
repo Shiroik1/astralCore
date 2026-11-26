@@ -50,7 +50,6 @@ public final class InteractionValidator {
 
     /** Evaluates the valid condition for InteractionValidator. */
     public boolean valid(Player p, Rectangle footprint, Object token) {
-        Object owner = gp.crafting.collisionOwner(token);
         if (p == null || footprint == null || footprint.isEmpty()) return false;
         Point from = tile(p), to = front(p);
         int ts = gp.tileSize;
@@ -66,7 +65,38 @@ public final class InteractionValidator {
                     || heights.at(from.x, from.y) != heights.at(to.x, to.y)) return false;
         } else if (gp.tileM.buildingElevation(from.x, from.y)
                 != gp.tileM.buildingElevation(to.x, to.y)) return false;
-        Rectangle hit = frontBounds(p).intersection(footprint);
+        return clearLine(p, frontBounds(p).intersection(footprint), footprint, token, token);
+    }
+
+    public boolean innkeeperReach(Player player, AuthoredNpc npc) {
+        if (npc.service.role() != authoring.CharacterService.Role.INNKEEPER || gp.quests.inDungeon())
+            return false;
+        Point from = tile(player), front = front(player);
+        int dx = front.x - from.x, dy = front.y - from.y;
+        int size = gp.tileSize, elevation = gp.tileM.buildingElevation(from.x, from.y);
+        Rectangle footprint = bounds(npc);
+        int feetX = player.worldX + player.solidArea.x + player.solidArea.width / 2;
+        int feetY = player.worldY + player.solidArea.y + player.solidArea.height - 1;
+        for (int distance = 1; distance <= 3; distance++) {
+            int col = from.x + dx * distance, row = from.y + dy * distance;
+            if (col < 0 || row < 0 || col >= gp.maxWorldCol || row >= gp.maxWorldRow
+                    || gp.tileM.buildingElevation(col, row) != elevation) return false;
+            if (distance == 1) continue;
+            Rectangle hit = new Rectangle(col * size, row * size, size, size).intersection(footprint);
+            if (hit.isEmpty()) continue;
+            var line = new java.awt.geom.Line2D.Double(feetX, feetY, hit.getCenterX(), hit.getCenterY());
+            var counter = gp.buildings.conversationCounter(line, frontBounds(player));
+            if (counter == null && distance == 3) {
+                var secondTile = new Rectangle((front.x + dx) * size, (front.y + dy) * size, size, size);
+                counter = gp.buildings.conversationCounter(line, secondTile);
+            }
+            return (distance == 2 || counter != null) && clearLine(player, hit, footprint, npc, counter);
+        }
+        return false;
+    }
+
+    private boolean clearLine(Player p, Rectangle hit, Rectangle footprint, Object token, Object ignoredBuilding) {
+        Object owner=gp.crafting.collisionOwner(token);
         int x = p.worldX + p.solidArea.x + p.solidArea.width / 2,
                 y = p.worldY + p.solidArea.y + p.solidArea.height - 1;
         int tx = (int) hit.getCenterX(), ty = (int) hit.getCenterY();
@@ -82,7 +112,7 @@ public final class InteractionValidator {
             int px = x + (tx - x) * i / steps, py = y + (ty - y) * i / steps;
             // Terrain remains authoritative even inside the interactable's own collision footprint.
             if (gp.tileM.blocksTerrainMovement(px, py, px, py)) return false;
-            if (gp.buildings.blocksAreaExcept(px, py, 1, 1, token)
+            if (gp.buildings.blocksAreaExcept(px, py, 1, 1, ignoredBuilding)
                     || gp.crafting.blocksExcept(new Rectangle(px, py, 1, 1), owner)) return false;
             for (var o : nearby)
                 if ((o != owner || !footprint.contains(px, py)) && o.blocksArea(px, py, 1, 1))

@@ -6,6 +6,9 @@ import com.esotericsoftware.jsonbeans.OutputType;
 
 import main.Gamepanel;
 
+import java.util.Arrays;
+import java.util.List;
+
 /** Plain JSON DTO: records are reconstructed explicitly, never reflectively deserialized. */
 public final class WorldSettings {
     public int generatorVersion, width, height, slimeCount, slimeRespawnSeconds;
@@ -14,6 +17,72 @@ public final class WorldSettings {
     public String biome;
     public double[] terrain, regions, elevation, cliffs;
     public int[] regionSizes, nestLayout;
+    public SettlementData[] settlementPlans;
+    public String[] villageLayouts;
+
+    public List<VillageLayout> villages() {
+        if (villageLayouts == null) return null;
+        if (!procedural || generatorVersion < VillageConfig.FIRST_VERSION
+                || villageLayouts.length > SettlementConfig.MAX_VILLAGES)
+            throw new IllegalArgumentException("Invalid saved village layouts");
+        return Arrays.stream(villageLayouts).map(layout -> VillageLayout.decode(layout, width, height)).toList();
+    }
+
+    /** Missing on legacy worlds and on settings for a world that has yet to be generated. */
+    public List<SettlementInstance> settlements() {
+        if (settlementPlans == null) return null;
+        if (!procedural || generatorVersion < SettlementConfig.FIRST_GENERATOR_VERSION
+                || settlementPlans.length > SettlementConfig.MAX_VILLAGES)
+            throw new IllegalArgumentException("Invalid saved settlement plans");
+        return Arrays.stream(settlementPlans).map(SettlementData::plan).toList();
+    }
+
+    public static final class SettlementData {
+        public String id, name, type, theme, facing;
+        public long seed;
+        public int elevation;
+        public boolean starter;
+        public int[] footprint, buffer, corridor, entrance;
+
+        static SettlementData of(SettlementInstance plan) {
+            var data = new SettlementData();
+            data.id = plan.id();
+            data.name = plan.name();
+            data.type = plan.type().name();
+            data.theme = plan.theme().name();
+            data.seed = plan.seed();
+            data.elevation = plan.elevation();
+            data.starter = plan.starter();
+            data.footprint = coordinates(plan.footprint());
+            data.buffer = coordinates(plan.buffer());
+            var gate = plan.entrance();
+            data.facing = gate.facing().name();
+            data.corridor = coordinates(gate.corridor());
+            data.entrance = new int[] {gate.col(), gate.row(), gate.width(), gate.connectionCol(), gate.connectionRow()};
+            return data;
+        }
+
+        SettlementInstance plan() {
+            if (entrance == null || entrance.length != 5 || facing == null || type == null || theme == null)
+                throw new IllegalArgumentException("Incomplete saved village");
+            var gate = new SettlementInstance.Entrance(entrance[0], entrance[1],
+                    SettlementInstance.Facing.valueOf(facing), entrance[2], bounds(corridor),
+                    entrance[3], entrance[4]);
+            return new SettlementInstance(id, name, SettlementInstance.Type.valueOf(type),
+                    SettlementInstance.Theme.valueOf(theme), seed, bounds(footprint), bounds(buffer),
+                    gate, elevation, starter);
+        }
+
+        private static int[] coordinates(SettlementInstance.Bounds bounds) {
+            return new int[] {bounds.col(), bounds.row(), bounds.width(), bounds.height()};
+        }
+
+        private static SettlementInstance.Bounds bounds(int[] coordinates) {
+            if (coordinates == null || coordinates.length != 4)
+                throw new IllegalArgumentException("Incomplete saved village bounds");
+            return new SettlementInstance.Bounds(coordinates[0], coordinates[1], coordinates[2], coordinates[3]);
+        }
+    }
 
     /** Creates a WorldSettings instance and initializes the state required by its collaborators. */
     public WorldSettings() {}
@@ -139,7 +208,7 @@ public final class WorldSettings {
 
     /** Resolves the capture result used by WorldSettings. */
     public static WorldSettings capture(Gamepanel gp) {
-        return of(
+        var settings = of(
                 gp.worldConfig,
                 gp.generatedWorld == null
                         ? WorldConfig.GENERATOR_VERSION
@@ -154,6 +223,13 @@ public final class WorldSettings {
                 gp.generatedWorld == null
                         ? CliffFormationConfig.defaults()
                         : gp.generatedWorld.cliffConfig);
+        if (gp.generatedWorld != null && settings.generatorVersion >= SettlementConfig.FIRST_GENERATOR_VERSION)
+            settings.settlementPlans = gp.generatedWorld.settlements().all().stream()
+                    .map(SettlementData::of).toArray(SettlementData[]::new);
+        if (gp.generatedWorld != null && settings.generatorVersion >= VillageConfig.FIRST_VERSION)
+            settings.villageLayouts = gp.generatedWorld.villages().stream()
+                    .map(plan -> plan.encode(settings.width)).toArray(String[]::new);
+        return settings;
     }
 
     /** Resolves the config result used by WorldSettings. */
@@ -280,6 +356,14 @@ public final class WorldSettings {
                                         "elevation",
                                         "cliffs"
                                     }) writeField(object, name);
+                            if (((WorldSettings) object).settlementPlans != null)
+                                writeField(object, "settlementPlans");
+                            if (((WorldSettings) object).villageLayouts != null)
+                                writeField(object, "villageLayouts");
+                        } else if (object instanceof SettlementData) {
+                            for (String name : new String[] { "id", "name", "type", "theme", "seed",
+                                    "elevation", "starter", "footprint", "buffer", "corridor", "facing", "entrance" })
+                                writeField(object, name);
                         } else super.writeFields(object);
                     }
 
@@ -310,7 +394,7 @@ public final class WorldSettings {
 
     /** Resolves the decode result used by WorldSettings. */
     public static WorldSettings decode(String text) {
-        if (text == null || text.length() > 16384)
+        if (text == null || text.length() > 1_048_576)
             throw new IllegalArgumentException("Missing or oversized world settings");
         WorldSettings s = json().fromJson(WorldSettings.class, text);
         if (s == null) throw new IllegalArgumentException("Missing world settings");
@@ -319,6 +403,13 @@ public final class WorldSettings {
         s.nest();
         s.elevation();
         s.cliffs();
+        if (s.procedural && s.generatorVersion >= SettlementConfig.FIRST_GENERATOR_VERSION
+                && s.settlementPlans == null)
+            throw new IllegalArgumentException("Missing saved settlement plans");
+        s.settlements();
+        if (s.procedural && s.generatorVersion >= VillageConfig.FIRST_VERSION && s.villageLayouts == null)
+            throw new IllegalArgumentException("Missing saved village layouts");
+        s.villages();
         return s;
     }
 }

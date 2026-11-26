@@ -1,0 +1,36 @@
+{
+  "names": {
+    "female": ["Thiri", "Maeve", "Hnin", "Mira", "Nadi", "Linnea", "Yamin", "Elin", "Khin", "Briar", "Sanda", "Alma", "Kalyar", "Anwen", "Mya"],
+    "male": ["Min", "Rowan", "Aung", "Alden", "Htet", "Bryn", "Tun", "Corin", "Koen", "Nyein", "Oswin", "Sai", "Wynn", "Nanda", "Ewan"]
+  },
+  "appearances": [
+    {"id":"field_braid","gender":"female","age":"young","skin":"E8B89B","torso":"A9B58B","theme":"LONGYI","hairStyle":34,"hairColor":0,"eyes":0,"eyeColor":15,"mustache":0,"mustacheColor":0,"beard":0,"beardColor":0},
+    {"id":"linen_cropped","gender":"male","age":"young","skin":"DAA687","torso":"D0BB8E","theme":"LEATHER","hairStyle":2,"hairColor":19,"eyes":1,"eyeColor":3,"mustache":0,"mustacheColor":19,"beard":0,"beardColor":19},
+    {"id":"counter_rose","gender":"female","age":"middle","skin":"DBAD96","torso":"B27F77","theme":"LEATHER","hairStyle":20,"hairColor":8,"eyes":6,"eyeColor":8,"mustache":0,"mustacheColor":8,"beard":0,"beardColor":8},
+    {"id":"work_umber","gender":"male","age":"middle","skin":"C99573","torso":"89745E","theme":"LEATHER","hairStyle":3,"hairColor":0,"eyes":1,"eyeColor":5,"mustache":1,"mustacheColor":0,"beard":2,"beardColor":0},
+    {"id":"market_moss","gender":"male","age":"middle","skin":"ECC6A0","torso":"969A78","theme":"LONGYI","hairStyle":6,"hairColor":3,"eyes":2,"eyeColor":2,"mustache":2,"mustacheColor":3,"beard":1,"beardColor":3},
+    {"id":"guild_sage","gender":"female","age":"young","skin":"F2CDB3","torso":"7B9CA2","theme":"CASTER","hairStyle":35,"hairColor":0,"eyes":6,"eyeColor":16,"mustache":0,"mustacheColor":0,"beard":0,"beardColor":0},
+    {"id":"silver_plum","gender":"female","age":"elder","skin":"D8AB9B","torso":"9E8FA0","theme":"LONGYI","hairStyle":38,"hairColor":17,"eyes":8,"eyeColor":12,"mustache":0,"mustacheColor":17,"beard":0,"beardColor":17},
+    {"id":"silver_wheat","gender":"male","age":"elder","skin":"CE9E82","torso":"B7A681","theme":"LEATHER","hairStyle":1,"hairColor":17,"eyes":2,"eyeColor":13,"mustache":3,"mustacheColor":17,"beard":4,"beardColor":17},
+    {"id":"reed_green","gender":"female","age":"middle","skin":"BE8D6E","torso":"8D9C81","theme":"LONGYI","hairStyle":23,"hairColor":0,"eyes":0,"eyeColor":15,"mustache":0,"mustacheColor":0,"beard":0,"beardColor":0},
+    {"id":"sky_linen","gender":"male","age":"young","skin":"EAC3A6","torso":"A2B4B6","theme":"LEATHER","hairStyle":4,"hairColor":1,"eyes":6,"eyeColor":14,"mustache":0,"mustacheColor":1,"beard":0,"beardColor":1}
+  ],
+  "personalities": {
+    "cheerful": {"innChance":0.75}, "quiet":{"innChance":0.15}, "curious":{"innChance":0.55},
+    "hardworking":{"innChance":0.45}, "grumpy":{"innChance":0.30}, "wise":{"innChance":0.35},
+    "anxious":{"innChance":0.25}, "playful":{"innChance":0.85}
+  },
+  "roles": [
+    {"id":"blacksmith","workplace":"BLACKSMITH","schedule":"worker","appearance":"work_umber"},
+    {"id":"shopkeeper","workplace":"GENERAL_SHOP","schedule":"shopkeeper","appearance":"market_moss"},
+    {"id":"bounty_guild","workplace":"BOUNTY_BOARD","schedule":"guild","appearance":"guild_sage"},
+    {"id":"villager","workplace":"NONE","schedule":"villager"}
+  ],
+  "schedules":{
+    "villager": [[0,"SLEEPING"],[390,"RESTING"],[420,"STROLLING"],[480,"STROLLING"],[720,"DINING"],[840,"STROLLING"],[1080,"SOCIALIZING"],[1260,"RETURNING_HOME"],[1320,"SLEEPING"]],
+    "innkeeper": [[0,"SLEEPING"],[360,"RESTING"],[420,"WORKING"],[1320,"RETURNING_HOME"],[1380,"SLEEPING"]],
+    "worker": [[0,"SLEEPING"],[390,"RESTING"],[480,"WORKING"],[720,"DINING"],[780,"WORKING"],[1080,"STROLLING"],[1140,"SOCIALIZING"],[1260,"RETURNING_HOME"],[1320,"SLEEPING"]],
+    "shopkeeper": [[0,"SLEEPING"],[420,"RESTING"],[480,"WORKING"],[720,"DINING"],[780,"WORKING"],[1080,"STROLLING"],[1140,"SOCIALIZING"],[1260,"RETURNING_HOME"],[1320,"SLEEPING"]],
+    "guild": [[0,"SLEEPING"],[450,"STROLLING"],[480,"WORKING"],[720,"DINING"],[780,"WORKING"],[1080,"STROLLING"],[1140,"SOCIALIZING"],[1260,"RETURNING_HOME"],[1320,"SLEEPING"]]
+  }
+}

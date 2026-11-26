@@ -251,8 +251,13 @@ public final class Merchant {
                 say(p, "I only buy weapons. Equipped gear must be moved to your bag first.");
                 return;
             }
+            if ((long) p.coin + price > Integer.MAX_VALUE) {
+                say(p, "Your coin balance is full.");
+                return;
+            }
             p.inventorySlots[slot] = null;
-            p.coin += price;
+            p.receiveCoins(price);
+            p.hotbar.normalize(p);
             say(p, "Sold " + item.name + " for " + price + " coins.");
             gp.playSE(1);
         }

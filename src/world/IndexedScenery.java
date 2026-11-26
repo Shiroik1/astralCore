@@ -10,6 +10,31 @@ import java.util.function.Predicate;
 public final class IndexedScenery extends ArrayList<WorldObject> {
     private final SpatialIndex<WorldObject> index;
     private long revision;
+    private final Map<Long,List<WorldObject>> fences=new HashMap<>();
+
+    private void fenceChanged(WorldObject object,boolean added){
+        if(!object.kind.isFence())return;
+        int x=object.col,y=object.row;
+        long key=SpatialIndex.key(x,y);
+        if(added)fences.computeIfAbsent(key,k->new ArrayList<>()).add(object);
+        else{
+            var bucket=fences.get(key);
+            if(bucket==null)return;
+            bucket.remove(object);
+            if(bucket.isEmpty())fences.remove(key);
+        }
+        refreshFence(x,y);
+        refreshFence(x-1,y);refreshFence(x+1,y);
+        refreshFence(x,y-1);refreshFence(x,y+1);
+    }
+
+    private void refreshFence(int x,int y){
+        var bucket=fences.get(SpatialIndex.key(x,y));
+        if(bucket==null)return;
+        int mask=art.FenceArt.mask(x,y,(col,row)->fences.containsKey(SpatialIndex.key(col,row)));
+        for(var object:bucket)
+            if(object.connectFence(mask))index.add(object,object.spatialBounds());
+    }
 
     /**
      * Creates a IndexedScenery instance and initializes the state required by its collaborators.
@@ -40,6 +65,7 @@ public final class IndexedScenery extends ArrayList<WorldObject> {
         if (index.contains(value)) return false;
         boolean added = super.add(value);
         index.add(value, value.spatialBounds());
+        fenceChanged(value,true);
         revision++;
         return added;
     }
@@ -50,6 +76,7 @@ public final class IndexedScenery extends ArrayList<WorldObject> {
         if (index.contains(value)) return;
         super.add(at, value);
         index.add(value, value.spatialBounds());
+        fenceChanged(value,true);
         revision++;
     }
 
@@ -74,6 +101,7 @@ public final class IndexedScenery extends ArrayList<WorldObject> {
     public WorldObject remove(int at) {
         WorldObject old = super.remove(at);
         index.remove(old);
+        fenceChanged(old,false);
         revision++;
         return old;
     }
@@ -92,7 +120,9 @@ public final class IndexedScenery extends ArrayList<WorldObject> {
     public WorldObject set(int at, WorldObject value) {
         WorldObject old = super.set(at, value);
         index.remove(old);
+        fenceChanged(old,false);
         index.add(value, value.spatialBounds());
+        fenceChanged(value,true);
         revision++;
         return old;
     }
@@ -102,6 +132,7 @@ public final class IndexedScenery extends ArrayList<WorldObject> {
     public void clear() {
         super.clear();
         index.clear();
+        fences.clear();
         revision++;
     }
 
@@ -115,7 +146,7 @@ public final class IndexedScenery extends ArrayList<WorldObject> {
                     removed.add(value);
                     return true;
                 });
-        for (WorldObject value : removed) index.remove(value);
+        for (WorldObject value : removed) {index.remove(value);fenceChanged(value,false);}
         if (changed) revision++;
         return changed;
     }

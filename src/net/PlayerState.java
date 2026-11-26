@@ -8,6 +8,9 @@ public class PlayerState {
     public int selectedHotbar;
     public int craftingLevel = 1, craftingXP, meleeMasteryXP, magicMasteryXP, bowMasteryXP;
     public String[] craftingBonuses = new String[0];
+    public String[] learnedRecipes;
+    public int weaponEnhancement, shieldEnhancement;
+    public int[] apparelEnhancements, inventoryEnhancements;
     public boolean merchantOpen;
     public boolean inWell;
     public int resolve;
@@ -28,6 +31,21 @@ public class PlayerState {
     public String playerClass;
     public String gender;
     public int hairStyle = -1, hairColor = -1;
+    public int eyes, eyeColor, mustache, mustacheColor, beard, beardColor;
+
+    public art.FaceArt face() {
+        return new art.FaceArt(eyes, eyeColor, mustache, mustacheColor, beard, beardColor);
+    }
+
+    public void setFace(art.FaceArt face) {
+        eyes = face.eyes();
+        eyeColor = face.eyeColor();
+        mustache = face.mustache();
+        mustacheColor = face.mustacheColor();
+        beard = face.beard();
+        beardColor = face.beardColor();
+    }
+
     public int level, exp, nextLevelExp;
     public int strength, dexterity, intelligence, vitality;
     public int coin;

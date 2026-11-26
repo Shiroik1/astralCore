@@ -1357,13 +1357,15 @@ public final class GameUI {
     /** Performs the tooltip operation for GameUI. */
     private void tooltip(Graphics2D g, Entity item) {
         List<String> lines = new ArrayList<>();
-        lines.add(item.name);
+        lines.add(item.name + (item.enhancementRank > 0 ? " +" + item.enhancementRank : ""));
         lines.add(category(item));
         for (String line : item.description.split("\\n"))
             if (!line.equals("(" + item.name + ")")) lines.add(fit(line, 54));
         lines.add("Quantity: " + item.stackCount);
-        if (item.attackValue > 0) lines.add("Attack: " + item.attackValue);
-        if (item.defenseValue > 0) lines.add("Defense: " + item.defenseValue);
+        if (item.attackValue > 0) lines.add("Attack: " + (item.enhancementRank == 0
+                ? item.attackValue : service.ServiceCatalog.scale(service.ServiceCatalog.weaponBase(item), item.enhancementRank)));
+        if (item.defenseValue > 0) lines.add("Defense: "
+                + service.ServiceCatalog.scale(item.defenseValue, item.enhancementRank));
         if (item instanceof OBJ_crafted c && c.definition.gather() > 0)
             lines.add("Gathering power: " + c.definition.gather());
         int w = 80;

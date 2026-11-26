@@ -52,9 +52,15 @@ public final class BuildSystem {
     private final Map<Cell, String> floorElements = new HashMap<>();
     private final Set<Cell> groundCells = new HashSet<>();
     private final Set<Cell> clearedCells = new HashSet<>();
-    private final Map<Long, BuildingRenderer> surfaces = new LinkedHashMap<>(8, .75f, true);
+    private record RenderChunk(BuildingRenderer geometry, BufferedImage floors) {}
+
+    private final Map<Long, RenderChunk> surfaces = new LinkedHashMap<>(8, .75f, true);
+    private int cacheLeft, cacheRight, cacheTop, cacheBottom;
+    private boolean cacheViewReady;
     private Map<Cell, BuildingLayout.Tile> renderState = new HashMap<>();
     private Map<Cell, String> renderFloors = new HashMap<>();
+    private final Map<world.generation.SettlementInstance.Bounds, Shape> interiorFloors = new HashMap<>();
+    private long interiorFloorVersion = Long.MIN_VALUE, floorGeometryVersion;
     private final List<Decoration> decorations = new ArrayList<>();
     private final Map<String, Furnishing> furniture = new HashMap<>();
     private final Map<String, Decoration> indexedDecorations = new HashMap<>();
@@ -68,7 +74,10 @@ public final class BuildSystem {
     private boolean preferredVertical;
     private int propRotation;
     private boolean dirty;
+    private long residentTopologyVersion;
     private final Set<Piece> movingGates = new HashSet<>();
+    private List<Piece> snapshotDoors = List.of();
+    private String snapshotDoorStates;
     private String feedback = "";
     private int feedbackTicks;
 
@@ -94,13 +103,18 @@ public final class BuildSystem {
 
     /** Evaluates the overworld condition for BuildSystem. */
     private boolean overworld() {
-        return !gp.isNetworked && gp.quests != null && !gp.quests.inDungeon();
+        return (!gp.isNetworked || hasNetworkVillage())
+                && gp.quests != null && !gp.quests.inDungeon();
+    }
+
+    public boolean hasNetworkVillage() {
+        return gp.generatedWorld != null && gp.generatedWorld.hasVillages();
     }
 
     /** Evaluates the available condition for BuildSystem. */
     public boolean available() {
         Player p = gp.localPlayer();
-        return overworld() && p != null && !p.inWell && !InnInterior.contains(gp, p);
+        return !gp.isNetworked && overworld() && p != null && !p.inWell && !InnInterior.contains(gp, p);
     }
 
     /** Evaluates the editable condition for BuildSystem. */
@@ -235,6 +249,7 @@ public final class BuildSystem {
                     || !selectedElement.equals(floorElements.getOrDefault(c, "floor")))
                 gp.placementEffects.tile(c.col, c.row, true);
             modified = floors.add(c);
+            if (modified) floorGeometryVersion++;
             modified |= !selectedElement.equals(floorElements.put(c, selectedElement));
             if (modified || !clearedCells.contains(c)) {
                 clearVegetation(c);
@@ -405,20 +420,49 @@ public final class BuildSystem {
             return;
         boolean removed = ground(selected) ? floors.remove(c) : structures.remove(c) != null;
         if (removed) {
-            if (ground(selected)) floorElements.remove(c);
+            if (ground(selected)) {
+                floorElements.remove(c);
+                floorGeometryVersion++;
+            }
             changed();
         }
     }
 
     /** Performs the changed operation for BuildSystem. */
     private void changed() {
+        residentTopologyVersion++;
+        doorChanged();
+    }
+
+    private void doorChanged() {
         dirty = true;
         gp.interactions.clear();
         refreshGround();
     }
 
+    private void invalidateSurfaces(Cell cell) {
+        cacheViewReady = false;
+        int size = world.chunk.ChunkConfig.BUILD_CACHE_SIZE;
+        for (int y = Math.floorDiv(cell.row - 3, size); y <= Math.floorDiv(cell.row + 3, size); y++)
+            for (int x = Math.floorDiv(cell.col - 3, size); x <= Math.floorDiv(cell.col + 3, size); x++)
+                surfaces.remove(world.spatial.SpatialIndex.key(x, y));
+    }
+
+    private void refreshSnapshotDoorStates() {
+        if (!hasNetworkVillage()) return;
+        var states = new StringBuilder(snapshotDoors.size());
+        for (Piece door : snapshotDoors) states.append(door.open ? '1' : '0');
+        snapshotDoorStates = states.toString();
+    }
+
     /** Refreshes the ground for BuildSystem. */
     private void refreshGround() {
+        if (hasNetworkVillage()) {
+            snapshotDoors = structures.values().stream().filter(piece -> piece.kind == Kind.DOOR)
+                    .sorted(Comparator.comparingInt((Piece p) -> p.cell.row)
+                            .thenComparingInt(p -> p.cell.col)).toList();
+            refreshSnapshotDoorStates();
+        }
         Map<Cell, BuildingLayout.Tile> next = new HashMap<>();
         for (Cell c : floors)
             next.put(
@@ -434,10 +478,7 @@ public final class BuildSystem {
         floorChanges.removeIf(c -> Objects.equals(renderFloors.get(c), floorElements.get(c)));
         changed.addAll(floorChanges);
         renderFloors = new HashMap<>(floorElements);
-        for (Cell cell : changed)
-            for (int dr = -3; dr <= 3; dr++)
-                for (int dc = -3; dc <= 3; dc++)
-                    surfaces.remove(surfaceKey(cell.col + dc, cell.row + dr));
+        for (Cell cell : changed) invalidateSurfaces(cell);
         renderState = next;
         groundCells.clear();
         groundCells.addAll(floors);
@@ -452,7 +493,6 @@ public final class BuildSystem {
                         }
             }
         refreshDecorations();
-        prepareVisibleCaches();
     }
 
     /** Refreshes the decorations for BuildSystem. */
@@ -482,7 +522,6 @@ public final class BuildSystem {
                                         visual.getHeight() * scale)
                                 .getBounds();
                 box.add(propBounds(d));
-                textures.prop(d.element(), d.flipped(), d.rotation());
                 propIndex.add(d, box);
                 indexedDecorations.put(d.id(), d);
                 if (!PropCatalog.get(d.element()).ground())
@@ -499,7 +538,8 @@ public final class BuildSystem {
 
     /** Resolves the surface for result used by BuildSystem. */
     private BuildingRenderer surfaceFor(Cell c) {
-        return surfaces.get(surfaceKey(c.col, c.row));
+        RenderChunk chunk = surfaces.get(surfaceKey(c.col, c.row));
+        return chunk == null ? null : chunk.geometry;
     }
 
     /** Geometry and shadow images are prepared at update boundaries, never in the render loop. */
@@ -509,13 +549,18 @@ public final class BuildSystem {
                 || (floors.isEmpty() && structures.isEmpty())) return;
         int size = world.chunk.ChunkConfig.BUILD_CACHE_SIZE, ts = gp.tileSize;
         Rectangle view = gp.chunks.camera(4);
+        int left = Math.floorDiv(view.x, ts * size), right = Math.floorDiv(view.x + view.width, ts * size);
+        int top = Math.floorDiv(view.y, ts * size), bottom = Math.floorDiv(view.y + view.height, ts * size);
+        if (cacheViewReady && left == cacheLeft && right == cacheRight && top == cacheTop && bottom == cacheBottom)
+            return;
+        cacheLeft = left;
+        cacheRight = right;
+        cacheTop = top;
+        cacheBottom = bottom;
+        cacheViewReady = true;
         Set<Long> visible = new HashSet<>();
-        for (int y = Math.floorDiv(view.y, ts * size);
-                y <= Math.floorDiv(view.y + view.height, ts * size);
-                y++)
-            for (int x = Math.floorDiv(view.x, ts * size);
-                    x <= Math.floorDiv(view.x + view.width, ts * size);
-                    x++) {
+        for (int y = top; y <= bottom; y++)
+            for (int x = left; x <= right; x++) {
                 long key = world.spatial.SpatialIndex.key(x, y);
                 visible.add(key);
                 if (surfaces.containsKey(key)) continue;
@@ -537,7 +582,12 @@ public final class BuildSystem {
                                     new BuildingLayout.Tile(
                                             piece.element, piece.vertical, piece.open));
                     }
-                surfaces.put(key, new BuildingRenderer(layout, ts, textures));
+                if (layout.empty()) surfaces.put(key, new RenderChunk(null, null));
+                else {
+                    var geometry = new BuildingRenderer(layout, ts, textures,
+                            new Rectangle(x * size, y * size, size, size));
+                    surfaces.put(key, new RenderChunk(geometry, geometry.bakeFloors(x * size, y * size, size)));
+                }
             }
         int limit = Math.max(8, visible.size());
         while (surfaces.size() > limit) {
@@ -695,6 +745,8 @@ public final class BuildSystem {
 
     /** Evaluates the occupied condition for BuildSystem. */
     private boolean occupied(Shape area) {
+        if (gp.villageDefense.guardOccupies(area)) return true;
+        if (gp.villageResidents.occupies(area) || gp.travelers.occupies(area)) return true;
         for (Player p : gp.players)
             if (p != null && !p.inWell && !p.isDead && area.intersects(bounds(p))) return true;
         for (Entity e : gp.monster)
@@ -727,6 +779,10 @@ public final class BuildSystem {
 
     /** Evaluates the blocks area except condition for BuildSystem. */
     public boolean blocksAreaExcept(int x, int y, int width, int height, Object ignored) {
+        return blocksAreaExcept(x,y,width,height,ignored,false);
+    }
+
+    private boolean blocksAreaExcept(int x,int y,int width,int height,Object ignored,boolean ordinaryDoorsPassable) {
         if (!overworld()
                 || width <= 0
                 || height <= 0
@@ -740,13 +796,14 @@ public final class BuildSystem {
                     col++) {
                 Cell c = new Cell(col, row);
                 Piece p = structures.get(c);
-                if (p != null && p != ignored)
+                if (p != null && p != ignored
+                        && !(ordinaryDoorsPassable && p.kind==Kind.DOOR && !art.PalisadeArt.gate(p.element)))
                     for (Rectangle r : footprint(c, p.kind, p.vertical, p.open))
                         if (r.intersects(x, y, width, height)) return true;
             }
         for (Decoration d : propIndex.query(new Rectangle(x, y, width, height))) {
             var p = PropCatalog.get(d.element());
-            if (p.collisionWidth() > 0 && propBounds(d).intersects(x, y, width, height))
+            if (d != ignored && p.collisionWidth() > 0 && propBounds(d).intersects(x, y, width, height))
                 return true;
         }
         return false;
@@ -755,6 +812,7 @@ public final class BuildSystem {
     /** Returns true even for a blocked close, so E is consumed instead of attacking. */
     public boolean interact(Player player, boolean apply) {
         if (!overworld()
+                || gp.isNetworked && !gp.isHost
                 || player.inWell
                 || player.isDead
                 || player.inDialogue
@@ -814,15 +872,144 @@ public final class BuildSystem {
         boolean clear = safeStructureChange(piece.cell, piece.kind, piece.vertical, false);
         if (apply && (!piece.open || clear)) {
             piece.open = !piece.open;
-            changed();
+            piece.residentCloseAt = 0;
+            dirty = true;
+            gp.interactions.clear();
+            renderState.put(piece.cell, new BuildingLayout.Tile(piece.element, piece.vertical, piece.open));
+            invalidateSurfaces(piece.cell);
+            refreshSnapshotDoorStates();
         }
         return true;
     }
 
+    public long residentTopologyVersion() { return residentTopologyVersion; }
+
+    /** Live construction geometry, including player changes, for the village navigation raster. */
+    public List<Decoration> nearbyDecorations(Rectangle area) {
+        return overworld() ? propIndex.query(area) : List.of();
+    }
+
+    public long floorGeometryVersion() { return floorGeometryVersion; }
+
+    /** The warm interior fill follows live floor strips, including player edits to village buildings. */
+    public Shape interiorFloorMask(world.generation.SettlementInstance.Bounds room) {
+        if (interiorFloorVersion != floorGeometryVersion) {
+            interiorFloors.clear();
+            interiorFloorVersion = floorGeometryVersion;
+        }
+        return interiorFloors.computeIfAbsent(room, this::buildInteriorFloorMask);
+    }
+
+    private Shape buildInteriorFloorMask(world.generation.SettlementInstance.Bounds room) {
+        var mask = new java.awt.geom.Path2D.Float();
+        int tile = gp.tileSize;
+        for (int row = room.row(); row < room.bottom(); row++) {
+            int run = -1;
+            for (int col = room.col(); col <= room.right(); col++) {
+                boolean indoor = col < room.right() && floors.contains(new Cell(col, row));
+                if (indoor && run < 0) run = col;
+                if (!indoor && run >= 0) {
+                    mask.append(new Rectangle(run * tile, row * tile, (col - run) * tile, tile), false);
+                    run = -1;
+                }
+            }
+        }
+        return mask;
+    }
+
+    public Decoration conversationCounter(java.awt.geom.Line2D line, Rectangle crossing) {
+        for (Decoration prop : propIndex.query(crossing)) {
+            if (!prop.element().equals("bar_counter")) continue;
+            var overlap = propBounds(prop).createIntersection(crossing);
+            if (!overlap.isEmpty() && overlap.intersectsLine(line)) return prop;
+        }
+        return null;
+    }
+
+    public Decoration decoration(String id) { return indexedDecorations.get(id); }
+
+    public BuildingLayout residentLayout(world.generation.SettlementInstance.Bounds area) {
+        var plan = new BuildingLayout();
+        for (int row = area.row() - 1; row <= area.bottom(); row++)
+            for (int col = area.col() - 1; col <= area.right(); col++) {
+                var cell = new Cell(col, row);
+                var shared = shared(cell);
+                var floor = floorElements.get(cell);
+                if (floor != null) plan.put(shared, new BuildingLayout.Tile(floor, false, false));
+                var p = structures.get(cell);
+                if (p != null) plan.put(shared, new BuildingLayout.Tile(p.element, p.vertical, p.open));
+            }
+        int ts = gp.tileSize;
+        for (Decoration d : propIndex.query(new Rectangle(area.col() * ts, area.row() * ts,
+                area.width() * ts, area.height() * ts))) plan.addDecoration(d);
+        return plan;
+    }
+
+    public boolean travelerRouteClear(BuildingLayout.Cell cell) {
+        var door = structures.get(new Cell(cell.col(), cell.row()));
+        int size = gp.tileSize;
+        var ignored = door != null && door.kind == Kind.DOOR
+                && (!art.PalisadeArt.gate(door.element) || gatePartner(door) != null) ? door : null;
+        return !blocksAreaExcept(cell.col() * size + 12, cell.row() * size + 12, 24, 24, ignored);
+    }
+
+    public boolean requestTravelerGate(BuildingLayout.Cell cell) {
+        var door = structures.get(new Cell(cell.col(), cell.row()));
+        if (door == null || !art.PalisadeArt.gate(door.element)) return requestResidentDoor(cell);
+        if (!overworld() || gp.isNetworked) return false;
+        var partner = gatePartner(door);
+        if (partner == null || door.open && door.residentCloseAt == 0
+                || door.gateMotion > 0 && !door.targetOpen) return false;
+        if (!door.open && door.gateMotion == 0) toggleDoor(door, true);
+        door.residentCloseAt = partner.residentCloseAt = gp.currentTick + 140;
+        return true;
+    }
+
+    public boolean finishTravelerGate(BuildingLayout.Cell cell) {
+        var door = structures.get(new Cell(cell.col(), cell.row()));
+        if (door == null || !art.PalisadeArt.gate(door.element)) return finishResidentDoor(cell);
+        var partner = gatePartner(door);
+        if (partner == null || door.residentCloseAt == 0) return true;
+        if (door.gateMotion > 0 || gp.currentTick < door.residentCloseAt) return false;
+        if (door.open) {
+            toggleDoor(door, true);
+            if (door.open) return false;
+        }
+        door.residentCloseAt = partner.residentCloseAt = 0;
+        return true;
+    }
+
+    /** Route planning treats ordinary doors as passable. Movement still uses live collision. */
+    public boolean blocksResidentRoute(Rectangle body) {
+        return blocksAreaExcept(body.x,body.y,body.width,body.height,null,true);
+    }
+
+    public boolean requestResidentDoor(BuildingLayout.Cell cell) {
+        var door = structures.get(new Cell(cell.col(), cell.row()));
+        if (!overworld() || gp.isNetworked || door == null || door.kind != Kind.DOOR
+                || art.PalisadeArt.gate(door.element)) return false;
+        if (!door.open) {
+            toggleDoor(door, true);
+            door.residentCloseAt = gp.currentTick + 105;
+        } else if (door.residentCloseAt != 0) door.residentCloseAt = gp.currentTick + 105;
+        return door.residentCloseAt != 0;
+    }
+
+    /** True when the resident opener can release the door from its close queue. */
+    public boolean finishResidentDoor(BuildingLayout.Cell cell) {
+        var door = structures.get(new Cell(cell.col(), cell.row()));
+        if (door == null || !door.open || door.residentCloseAt == 0) return true;
+        if (gp.currentTick < door.residentCloseAt
+                || occupied(new Rectangle(door.worldX, door.worldY, gp.tileSize, gp.tileSize))) return false;
+        toggleDoor(door, true);
+        return !door.open;
+    }
+
     /** Collects the targets for BuildSystem. */
     public void collectTargets(interaction.InteractionTargetResolver resolver) {
-        if (!available()) return;
-        Rectangle front = resolver.validator.frontBounds(resolver.player());
+        Player player = resolver.player();
+        if (!overworld() || player == null || player.inWell || InnInterior.contains(gp, player)) return;
+        Rectangle front = resolver.validator.frontBounds(player);
         Piece piece =
                 structures.get(
                         new Cell(
@@ -840,7 +1027,9 @@ public final class BuildSystem {
                     "door:" + piece.cell.col + ":" + piece.cell.row,
                     footprint,
                     3,
-                    () -> toggleDoor(piece, true));
+                    () -> {
+                        if (!gp.isNetworked || gp.isHost) toggleDoor(piece, true);
+                    });
         }
     }
 
@@ -862,6 +1051,39 @@ public final class BuildSystem {
     /** Draws the floors for BuildSystem. */
     public void drawFloors(Graphics2D g) {
         if (!overworld()) return;
+        if (gp.placementEffects.hasFloorAnimations()) drawAnimatedFloors(g);
+        else drawBakedFloors(g);
+        Player camera = gp.localPlayer();
+        Graphics2D objects = (Graphics2D) g.create();
+        objects.translate(camera.screenX - camera.worldX, camera.screenY - camera.worldY);
+        for (Decoration decoration : propIndex.query(gp.chunks.camera(4)))
+            if (PropCatalog.get(decoration.element()).ground()) {
+                Graphics2D visual = (Graphics2D) objects.create();
+                gp.placementEffects.object(
+                        visual,
+                        decoration.id(),
+                        decoration.x() * gp.tileSize / 48,
+                        decoration.y() * gp.tileSize / 48);
+                BuildingRenderer.drawDecoration(visual, decoration, gp.tileSize, textures);
+                visual.dispose();
+            }
+        objects.dispose();
+    }
+
+    private void drawBakedFloors(Graphics2D g) {
+        Player camera = gp.localPlayer();
+        int cx = camera.screenX - camera.worldX, cy = camera.screenY - camera.worldY;
+        int margin = gp.tileSize;
+        int size = world.chunk.ChunkConfig.BUILD_CACHE_SIZE * gp.tileSize;
+        for (int y = Math.floorDiv(-cy - margin, size); y <= Math.floorDiv(gp.screenHeight - cy + margin, size); y++)
+            for (int x = Math.floorDiv(-cx - margin, size); x <= Math.floorDiv(gp.screenWidth - cx + margin, size); x++) {
+                var chunk = surfaces.get(world.spatial.SpatialIndex.key(x, y));
+                if (chunk != null && chunk.floors != null)
+                    g.drawImage(chunk.floors, x * size + cx, y * size + cy, null);
+            }
+    }
+
+    private void drawAnimatedFloors(Graphics2D g) {
         Rectangle view = gp.chunks.camera(3);
         int ts = gp.tileSize;
         for (int row = Math.floorDiv(view.y, ts);
@@ -883,21 +1105,6 @@ public final class BuildSystem {
                 surface.drawFloor(tile, shared(c));
                 tile.dispose();
             }
-        Player camera = gp.localPlayer();
-        Graphics2D objects = (Graphics2D) g.create();
-        objects.translate(camera.screenX - camera.worldX, camera.screenY - camera.worldY);
-        for (Decoration decoration : propIndex.query(gp.chunks.camera(4)))
-            if (PropCatalog.get(decoration.element()).ground()) {
-                Graphics2D visual = (Graphics2D) objects.create();
-                gp.placementEffects.object(
-                        visual,
-                        decoration.id(),
-                        decoration.x() * gp.tileSize / 48,
-                        decoration.y() * gp.tileSize / 48);
-                BuildingRenderer.drawDecoration(visual, decoration, gp.tileSize, textures);
-                visual.dispose();
-            }
-        objects.dispose();
     }
 
     /** Adds the draw layers for BuildSystem. */
@@ -936,6 +1143,7 @@ public final class BuildSystem {
     }
 
     private final class Piece extends Entity {
+        long residentCloseAt;
         final Cell cell;
         final Kind kind;
         final boolean vertical;
@@ -972,12 +1180,17 @@ public final class BuildSystem {
             BuildingRenderer surface = surfaceFor(cell);
             if (surface == null) return;
             Player camera = gp.localPlayer();
+            int x = worldX - camera.worldX + camera.screenX, y = worldY - camera.worldY + camera.screenY;
+            boolean outlined = gp.interactions.selected(this);
+            var sprite = surface.bakedStructure(shared(cell));
+            if (!outlined && gateMotion == 0 && !gp.placementEffects.hasStructureAnimations() && sprite != null) {
+                sprite.draw(original, x, y);
+                return;
+            }
             Graphics2D g = (Graphics2D) original.create();
-            g.translate(
-                    worldX - camera.worldX + camera.screenX,
-                    worldY - camera.worldY + camera.screenY);
+            g.translate(x, y);
             gp.placementEffects.structure(g, cell.col, cell.row);
-            if (gp.interactions.selected(this)) surface.drawStructureOutline(g, shared(cell));
+            if (outlined) surface.drawStructureOutline(g, shared(cell));
             if (art.PalisadeArt.gate(element) && gateMotion > 0) {
                 float progress = (float) (1 - gateMotion / .22);
                 float openness = targetOpen ? progress : 1 - progress;
@@ -987,7 +1200,8 @@ public final class BuildSystem {
                 g.drawImage(opened, 0, gp.tileSize - opened.getHeight(), null);
                 g.setComposite(AlphaComposite.SrcOver.derive(1 - openness));
                 g.drawImage(closed, 0, gp.tileSize - closed.getHeight(), null);
-            } else surface.drawStructure(g, shared(cell));
+            } else if (sprite != null) sprite.draw(g, 0, 0);
+            else surface.drawStructure(g, shared(cell));
             g.dispose();
         }
     }
@@ -1162,7 +1376,7 @@ public final class BuildSystem {
             Cell c = new Cell(entry.cell().col(), entry.cell().row());
             gp.placementEffects.tile(c.col, c.row, tile.shape().ground());
             if (tile.shape().ground()) {
-                floors.add(c);
+                if (floors.add(c)) floorGeometryVersion++;
                 floorElements.put(c, tile.element());
             } else
                 structures.put(
@@ -1291,7 +1505,6 @@ public final class BuildSystem {
                 feedback = error;
                 feedbackTicks = 90;
             } else {
-                textures.prop(d.element(), d.flipped(), d.rotation());
                 if (!gp.crafting.buildingTransaction(Map.of(d.element(), 1), Map.of())) return;
                 decorations.add(d);
                 gp.placementEffects.object(
@@ -1425,10 +1638,14 @@ public final class BuildSystem {
                                                 + (generatorVersion >= 10
                                                                 && gp.generatedWorld != null
                                                         ? "/" + gp.generatedWorld.cliffConfig
+                                                        : "")
+                                                + (generatorVersion >= world.generation.SettlementConfig.FIRST_GENERATOR_VERSION
+                                                                && gp.generatedWorld != null
+                                                        ? "/" + gp.generationSettingsJson()
                                                         : ""))
                                         .hashCode(),
                                 16)
-                : "authored";
+                : gp.tileM.town==null ? "authored" : "town-"+gp.tileM.townId;
     }
 
     /** Saves the path for BuildSystem. */
@@ -1438,11 +1655,24 @@ public final class BuildSystem {
 
     /** Performs the load operation for BuildSystem. */
     public void load() {
-        restore(null);
+        if(gp.tileM.town!=null){
+            try {load(layoutSnapshot(authoring.TownFiles.buildings(AppPaths.mapFile("maps").toPath(),gp.tileM.town)));}
+            catch(IOException e){throw new IllegalStateException("Cannot load town buildings",e);}
+        } else load(generatedSnapshot(gp.generatedWorld));
+    }
+
+    public void load(String initial) {
+        restore(null, initial);
     }
 
     /** Restores this component from its saved state. */
     public void restore(String supplied) {
+        restore(supplied, null);
+    }
+
+    private void restore(String supplied, String initial) {
+        floorGeometryVersion++;
+        residentTopologyVersion++;
         movingGates.clear();
         gp.placementEffects.clear();
         gp.interactions.clear();
@@ -1450,8 +1680,11 @@ public final class BuildSystem {
         floors.clear();
         floorElements.clear();
         structures.clear();
+        snapshotDoors = List.of();
+        snapshotDoorStates = null;
         groundCells.clear();
         surfaces.clear();
+        cacheViewReady = false;
         renderState.clear();
         renderFloors.clear();
         clearedCells.clear();
@@ -1490,6 +1723,7 @@ public final class BuildSystem {
                     if (stream != null)
                         json = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
                 }
+            if (json == null) json = initial;
             if (json == null) return;
             Object parsed = MiniJson.parse(json);
             if (!(parsed instanceof Map<?, ?> root)
@@ -1562,7 +1796,6 @@ public final class BuildSystem {
             for (Decoration d : nextProps) {
                 if (!BuildingBlueprint.decorationInside(d, gp.maxWorldCol, gp.maxWorldRow))
                     throw new IOException("Furnishing outside map");
-                textures.prop(d.element(), d.flipped(), d.rotation());
             }
             floors.addAll(nextFloors);
             floorElements.putAll(nextFloorElements);
@@ -1609,6 +1842,55 @@ public final class BuildSystem {
         List<String> clearingEntries = new ArrayList<>();
         for (Cell c : cleared)
             clearingEntries.add("    {\"col\": " + c.col + ", \"row\": " + c.row + "}");
+        return encodeSnapshot(entries, clearingEntries, decorations);
+    }
+
+    public static String generatedSnapshot(world.generation.GeneratedWorld world) {
+        var generated = world == null ? null : world.initialVillageBuildings();
+        return generated==null ? null : layoutSnapshot(generated);
+    }
+    private static String layoutSnapshot(BuildingLayout generated){
+        var entries = new ArrayList<String>();
+        for (var layer : List.of(generated.floors(), generated.structures()))
+            layer.forEach((cell, tile) -> entries.add(entry(new Cell(cell.col(), cell.row()),
+                    Kind.valueOf(tile.shape().name()), tile.open(), tile.vertical(), tile.element())));
+        return encodeSnapshot(entries, List.of(), generated.decorations());
+    }
+
+    public String networkDoors() {
+        return hasNetworkVillage() ? snapshotDoorStates : null;
+    }
+
+    public void syncNetworkDoors(String states) {
+        if (states == null || states.equals(snapshotDoorStates) || states.length() != snapshotDoors.size()
+                || !states.chars().allMatch(c -> c == '0' || c == '1')) return;
+        for (int i = 0; i < states.length(); i++) snapshotDoors.get(i).open = states.charAt(i) == '1';
+        gp.interactions.clear();
+        refreshGround();
+    }
+
+    public String networkBuildings() throws IOException {
+        var bytes = new ByteArrayOutputStream();
+        try (var zip = new java.util.zip.GZIPOutputStream(bytes)) {
+            zip.write(snapshot().getBytes(StandardCharsets.UTF_8));
+        }
+        return Base64.getEncoder().encodeToString(bytes.toByteArray());
+    }
+
+    public static String decodeNetworkBuildings(String compressed) throws IOException {
+        try (var zip = new java.util.zip.GZIPInputStream(
+                new ByteArrayInputStream(Base64.getDecoder().decode(compressed)))) {
+            int limit = 8 * 1024 * 1024;
+            byte[] data = zip.readNBytes(limit + 1);
+            if (data.length > limit) throw new IOException("Village construction snapshot is too large");
+            return new String(data, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException("Invalid village construction snapshot", invalid);
+        }
+    }
+
+    private static String encodeSnapshot(List<String> entries, List<String> clearingEntries,
+                                         List<Decoration> decorations) {
         return "{\n  \"version\": 2,\n  \"elements\": [\n"
                 + String.join(",\n", entries)
                 + "\n  ],\n  \"cleared\": [\n"

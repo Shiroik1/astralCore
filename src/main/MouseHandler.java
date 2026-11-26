@@ -104,6 +104,7 @@ public class MouseHandler implements MouseListener, MouseMotionListener, MouseWh
 
     /** Performs the handle wheel operation for MouseHandler. */
     void handleWheel(int rotation) {
+        if (gp.quests.bounties.open()) return;
         if (gp.ui.game.canControl()) {
             gp.ui.game.wheel(rotation);
             return;

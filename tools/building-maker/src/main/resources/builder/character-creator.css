@@ -1,0 +1,8 @@
+.creator { -fx-background-color: #eee9de; -fx-font-size: 13px; }
+.creator .preview { -fx-background-color: #dfdfce; -fx-background-radius: 10; -fx-padding: 12; }
+.creator .scroll-pane, .creator .scroll-pane > .viewport { -fx-background-color: #faf7ef; }
+.creator .scroll-pane .viewport > .vbox { -fx-padding: 12; }
+.creator .section-title { -fx-font-weight: bold; -fx-text-fill: #434c3e; }
+.creator .option-card { -fx-background-color: #ede8dc; -fx-background-radius: 8; -fx-text-alignment: center; }
+.creator .toggle-button:selected { -fx-background-color: #b9c6ab; -fx-border-color: #64795b; -fx-border-radius: 5; }
+.creator .tab:selected { -fx-background-color: #faf7ef; }

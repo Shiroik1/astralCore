@@ -6,6 +6,7 @@ package world.generation;
 public final class HeightMap {
     public final int width, height;
     private final byte[][] heights;
+    private art.TerrainStair[][] stairs;
     final boolean[][] playable, reachable;
     final int[][] formation;
     private CliffStatistics cliffStatistics;
@@ -54,6 +55,18 @@ public final class HeightMap {
         reachable = new boolean[width][height];
     }
 
+    public static HeightMap authored(java.util.Properties town, int size) {
+        if (town.stringPropertyNames().stream().noneMatch(key -> key.startsWith("height.") || key.startsWith("stair."))) return null;
+        var map = new HeightMap(size, size);
+        for (int row = 0; row < size; row++)
+            for (int col = 0; col < size; col++) {
+                map.set(col, row, authoring.TownFiles.elevation(town, col, row));
+                map.playable[col][row] = true;
+                map.setStair(col,row,authoring.TownFiles.stair(town,col,row));
+            }
+        return map;
+    }
+
     /** Evaluates the inside condition for HeightMap. */
     public boolean inside(int x, int y) {
         return x >= 0 && y >= 0 && x < width && y < height;
@@ -72,6 +85,33 @@ public final class HeightMap {
     /** Evaluates the playable condition for HeightMap. */
     public boolean playable(int x, int y) {
         return inside(x, y) && playable[x][y];
+    }
+
+    void setStair(int x,int y,art.TerrainStair direction){
+        if(direction==null && stairs==null)return;
+        if(stairs==null)stairs=new art.TerrainStair[width][height];
+        stairs[x][y]=direction;
+    }
+
+    public art.TerrainStair stair(int x,int y){
+        if(stairs==null || !playable(x,y))return null;
+        var direction=stairs[x][y];
+        if(direction==null)return null;
+        int highX=x+direction.dx,highY=y+direction.dy,lowX=x-direction.dx,lowY=y-direction.dy;
+        return playable(highX,highY) && playable(lowX,lowY)
+                && at(highX,highY)==at(x,y)+1 && at(lowX,lowY)==at(x,y)?direction:null;
+    }
+
+    public boolean connects(int x,int y,int nx,int ny){
+        if(!playable(nx,ny))return false;
+        int height=at(x,y),next=at(nx,ny);
+        if(stairs==null)return height==next;
+        var from=stair(x,y);
+        var to=stair(nx,ny);
+        int dx=nx-x,dy=ny-y;
+        if(from!=null && (from.dx*dx+from.dy*dy)!=(next>height?1:-1))return false;
+        if(to!=null && (to.dx*dx+to.dy*dy)!=(height>next?-1:1))return false;
+        return height==next || from!=null && next==height+1 || to!=null && height==next+1;
     }
 
     /** Evaluates the reachable condition for HeightMap. */

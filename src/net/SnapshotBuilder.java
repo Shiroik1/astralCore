@@ -25,6 +25,7 @@ public class SnapshotBuilder {
         WorldSnapshot snapshot = new WorldSnapshot();
         snapshot.deathMemorials = gp.memorials.networkSnapshot();
         snapshot.generationSettings = gp.generationSettingsJson();
+        if (gp.isNetworked) snapshot.villageDoors = gp.buildings.networkDoors();
         snapshot.tick = gp.currentTick;
         snapshot.quest = gp.quests.snapshot();
         snapshot.dayTime = gp.lighting.cycle.time();
@@ -98,6 +99,7 @@ public class SnapshotBuilder {
             ps.playerName = p.playerName;
             ps.playerClass = p.playerClass;
             ps.gender = p.gender;
+            ps.setFace(p.face);
             ps.hairStyle = p.hairStyle;
             ps.hairColor = p.hairColor;
             ps.worldX = p.worldX;
@@ -118,6 +120,7 @@ public class SnapshotBuilder {
             ps.craftingXP = p.craftingProgress.xp;
             ps.craftingBonuses =
                     p.craftingProgress.claimed.stream().sorted().toArray(String[]::new);
+            ps.learnedRecipes = p.craftingProgress.learned.stream().sorted().toArray(String[]::new);
             ps.meleeMasteryXP = p.meleeMasteryXP;
             ps.magicMasteryXP = p.magicMasteryXP;
             ps.bowMasteryXP = p.bowMasteryXP;
@@ -190,18 +193,25 @@ public class SnapshotBuilder {
 
             ps.inventoryTypes = new ItemType[p.inventorySlots.length];
             ps.inventoryStackCounts = new int[p.inventorySlots.length];
+            ps.inventoryEnhancements = new int[p.inventorySlots.length];
             for (int i = 0; i < p.inventorySlots.length; i++) {
                 Entity slot = p.inventorySlots[i];
                 if (slot != null) {
                     ps.inventoryTypes[i] = ItemRegistry.typeFor(slot);
                     ps.inventoryStackCounts[i] = slot.stackCount;
+                    ps.inventoryEnhancements[i] = slot.enhancementRank;
                 }
             }
             ps.weaponType = ItemRegistry.typeFor(p.currentWeapon);
             ps.shieldType = ItemRegistry.typeFor(p.currentShield);
             ps.apparelTypes = new ItemType[p.apparelSlots.length];
-            for (int i = 0; i < ps.apparelTypes.length; i++)
+            ps.weaponEnhancement = service.ServiceCatalog.rank(p.currentWeapon);
+            ps.shieldEnhancement = service.ServiceCatalog.rank(p.currentShield);
+            ps.apparelEnhancements = new int[p.apparelSlots.length];
+            for (int i = 0; i < ps.apparelTypes.length; i++) {
                 ps.apparelTypes[i] = ItemRegistry.typeFor(p.apparelSlots[i]);
+                ps.apparelEnhancements[i] = service.ServiceCatalog.rank(p.apparelSlots[i]);
+            }
 
             ps.skillCooldowns = new int[p.skills.length];
             for (int i = 0; i < p.skills.length; i++) {

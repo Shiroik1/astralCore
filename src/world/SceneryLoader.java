@@ -32,6 +32,16 @@ public class SceneryLoader {
         }
 
         gp.chunks.resetPlan();
+        if(gp.tileM.town!=null){
+            for(String key:gp.tileM.town.stringPropertyNames()){
+                if(!key.startsWith("scenery."))continue;
+                String[] at=key.split("\\.");
+                String id=gp.tileM.town.getProperty(key);
+                gp.worldObjects.add(new WorldObject(gp,authoring.TownFiles.sceneryType(id),Integer.parseInt(at[1]),
+                        Integer.parseInt(at[2]),null,authoring.TownFiles.sceneryBuilding(id),Map.of()));
+            }
+            return;
+        }
         String json = readExternal();
         if (json == null) json = readResource();
         if (json == null) {

@@ -76,6 +76,8 @@ public class KeyHandler implements KeyListener {
 
     /** Performs the handle key pressed operation for KeyHandler. */
     void handleKeyPressed(int code) {
+        if(code>=KeyEvent.VK_1 && code<=KeyEvent.VK_3 && gp.gameState==gp.playState && gp.localPlayer()!=null
+                && gp.localPlayer().chooseAuthoredReply(code-KeyEvent.VK_1+1))return;
         if (code >= KeyEvent.VK_1 && code <= KeyEvent.VK_5) skillHeld[code - KeyEvent.VK_1] = true;
         if (gp.gameState == gp.characterSelectState) {
             gp.ui.characterSlots.key(code);
@@ -120,6 +122,8 @@ public class KeyHandler implements KeyListener {
 
     /** Performs the handle key released operation for KeyHandler. */
     void handleKeyReleased(int code) {
+        gp.villageServices.releaseKey(code);
+        gp.quests.bounties.releaseKey(code);
         if (code >= KeyEvent.VK_1 && code <= KeyEvent.VK_5) skillHeld[code - KeyEvent.VK_1] = false;
         if (code == KeyEvent.VK_SHIFT) gp.ui.game.shift = false;
         if (code == KeyEvent.VK_W) {
@@ -186,10 +190,19 @@ public class KeyHandler implements KeyListener {
                 gp.ui.addMessage("Character saved.", new java.awt.Color(150, 220, 170));
             return;
         }
+        if (gp.quests.bounties.open()) {
+            gp.quests.bounties.key(code);
+            return;
+        }
+        if (gp.villageServices.open()) {
+            gp.villageServices.key(code);
+            return;
+        }
         if (gp.localPlayer() != null && gp.localPlayer().merchantOpen) {
             if (code == KeyEvent.VK_ESCAPE) gp.merchant.close();
             return;
         }
+        if (code == KeyEvent.VK_J && gp.ui.game.canControl() && gp.quests.bounties.openJournal(gp.localPlayer())) return;
         if (gp.ui.game.key(code)) return;
         if (gp.crafting.key(code)) return;
         if (code == KeyEvent.VK_G && gp.crafting.available()) {
@@ -383,6 +396,7 @@ public class KeyHandler implements KeyListener {
                 && !gp.paused
                 && !enteringNetworkAddress
                 && !enteringCharacterName
+                && !gp.quests.bounties.open()
                 && (gp.localPlayer() == null || !gp.localPlayer().merchantOpen);
     }
 

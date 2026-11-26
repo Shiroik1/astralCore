@@ -102,6 +102,17 @@ public class GameClient {
     public void processPendingJoinAccepted() {
         JoinAccepted accepted;
         while ((accepted = pendingJoinAccepted.poll()) != null) {
+            if (accepted.villageWorld != null) {
+                try {
+                    var settings = world.generation.WorldSettings.decode(accepted.villageWorld);
+                    gp.installGeneration(settings,
+                            world.building.BuildSystem.decodeNetworkBuildings(accepted.villageBuildings));
+                } catch (IOException | RuntimeException invalid) {
+                    main.Log.warn("[VILLAGES] Could not install host village. " + invalid.getMessage());
+                    client.close();
+                    continue;
+                }
+            }
             int assigned = accepted.assignedPlayerId;
             Player existingLocal = gp.players[gp.localPlayerIndex];
             gp.players[gp.localPlayerIndex] = null;
@@ -167,6 +178,7 @@ public class GameClient {
                 && !snapshot.generationSettings.equals(gp.generationSettingsJson()))
             gp.installGeneration(
                     world.generation.WorldSettings.decode(snapshot.generationSettings));
+        gp.buildings.syncNetworkDoors(snapshot.villageDoors);
         gp.memorials.restore(snapshot.deathMemorials);
         gp.lighting.cycle.syncFromHost(snapshot.dayTime);
         gp.quests.applySnapshot(snapshot.quest);
@@ -193,6 +205,11 @@ public class GameClient {
 
             // Visual equipment must update for both the local player and remote players.
             boolean appearanceChanged = false;
+            var face = ps.face();
+            if (face.valid() && !face.equals(p.face)) {
+                p.face = face;
+                appearanceChanged = true;
+            }
             if (p.hairStyle != ps.hairStyle || p.hairColor != ps.hairColor) {
                 p.hairStyle = ps.hairStyle;
                 p.hairColor = ps.hairColor;
@@ -201,29 +218,34 @@ public class GameClient {
             if (ps.playerClass != null) p.applySyncedClass(ps.playerClass);
             if (ps.gender != null) p.gender = "female".equals(ps.gender) ? "female" : "male";
             p.craftingProgress.restore(ps.craftingLevel, ps.craftingXP, ps.craftingBonuses);
+            p.craftingProgress.restoreLearned(ps.learnedRecipes);
             p.meleeMasteryXP = ps.meleeMasteryXP;
             p.magicMasteryXP = ps.magicMasteryXP;
             p.bowMasteryXP = ps.bowMasteryXP;
             if (ps.weaponType != null
                     && object.ItemRegistry.typeFor(p.currentWeapon) != ps.weaponType) {
                 p.currentWeapon = object.ItemRegistry.create(ps.weaponType, gp);
-                p.attack = p.getAttack();
                 appearanceChanged = true;
             }
             if (ps.shieldType != null
                     && object.ItemRegistry.typeFor(p.currentShield) != ps.shieldType) {
                 p.currentShield = object.ItemRegistry.create(ps.shieldType, gp);
-                p.defense = p.getDefense();
                 appearanceChanged = true;
             }
+            service.ServiceCatalog.restoreRank(p.currentWeapon, ps.weaponEnhancement);
+            service.ServiceCatalog.restoreRank(p.currentShield, ps.shieldEnhancement);
             if (ps.apparelTypes != null) {
                 for (int i = 0; i < p.apparelSlots.length && i < ps.apparelTypes.length; i++) {
                     if (object.ItemRegistry.typeFor(p.apparelSlots[i]) != ps.apparelTypes[i]) {
                         p.apparelSlots[i] = object.ItemRegistry.create(ps.apparelTypes[i], gp);
                         appearanceChanged = true;
                     }
+                    service.ServiceCatalog.restoreRank(p.apparelSlots[i],
+                            save.CharacterState.rankAt(ps.apparelEnhancements, i));
                 }
             }
+            p.getAttack();
+            p.getDefense();
             if (appearanceChanged) {
                 p.migrateCosmeticHair();
                 p.refreshWeaponAnimation();
@@ -274,6 +296,8 @@ public class GameClient {
                     }
                     if (p.inventorySlots[i] != null) {
                         p.inventorySlots[i].stackCount = ps.inventoryStackCounts[i];
+                        service.ServiceCatalog.restoreRank(p.inventorySlots[i],
+                                save.CharacterState.rankAt(ps.inventoryEnhancements, i));
                     }
                 }
 
@@ -487,6 +511,7 @@ public class GameClient {
                 gp.obj[i].worldX = os.worldX;
                 gp.obj[i].worldY = os.worldY;
                 gp.obj[i].stackCount = os.stackCount;
+                service.ServiceCatalog.restoreRank(gp.obj[i], os.enhancementRank);
                 world.GroundLoot.restore(gp.obj[i], os);
             }
         }

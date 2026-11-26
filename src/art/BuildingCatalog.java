@@ -1,7 +1,5 @@
 package art;
 
-import entity.Particle;
-
 import main.MiniJson;
 
 import java.awt.*;
@@ -31,7 +29,7 @@ public final class BuildingCatalog {
     public record Emitter(
             float x,
             float y,
-            Particle.Style style,
+            String style,
             Color color,
             int minInterval,
             int maxInterval,
@@ -67,6 +65,10 @@ public final class BuildingCatalog {
     private BuildingCatalog() {}
 
     /** Evaluates the has condition for BuildingCatalog. */
+    public static List<String> ids() {
+        return DEFINITIONS.keySet().stream().map(Object::toString).sorted().toList();
+    }
+
     public static boolean has(String id) {
         return DEFINITIONS.containsKey(id);
     }
@@ -244,7 +246,7 @@ public final class BuildingCatalog {
                 size = range(data.get("size"));
         if (!(data.get("style") instanceof String styleName))
             throw new IllegalArgumentException("Missing building emitter style");
-        var style = Particle.Style.valueOf(styleName.toUpperCase(Locale.ROOT));
+        var style = styleName.toUpperCase(Locale.ROOT);
         return new Emitter(
                 (float) (p[0] * scale),
                 (float) (p[1] * scale),

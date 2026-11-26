@@ -15,11 +15,12 @@ public final class CliffTileResolver {
     // Clockwise cardinals first, then diagonals: N=1 E=2 S=4 W=8 NE=16 SE=32 SW=64 NW=128.
     // A bit means neighbour height >= the sampled threshold; height differences remain collision
     // data.
+    private static final int[] DX={0,1,0,-1,1,1,-1,-1}, DY={-1,0,1,0,-1,1,1,-1};
+
     /** Resolves the mask result used by CliffTileResolver. */
     public static int mask(HeightMap h, int x, int y, int step) {
         int result = 0;
-        int[] dx = {0, 1, 0, -1, 1, 1, -1, -1}, dy = {-1, 0, 1, 0, -1, 1, 1, -1};
-        for (int i = 0; i < 8; i++) if (h.at(x + dx[i], y + dy[i]) >= step) result |= 1 << i;
+        for (int i = 0; i < DX.length; i++) if (h.at(x + DX[i], y + DY[i]) >= step) result |= 1 << i;
         return result;
     }
 
@@ -82,11 +83,16 @@ public final class CliffTileResolver {
     /** Draws the walls for CliffTileResolver. */
     public static void drawWalls(
             Graphics2D g, GroundTiles art, GeneratedWorld w, int x, int y, int ts, int px, int py) {
-        int height = w.heights().at(x, y);
+        drawWalls(g, art, w.heights(), w::tone, x, y, ts, px, py);
+    }
+
+    public static void drawWalls(Graphics2D g, GroundTiles art, HeightMap heights,
+            java.util.function.IntBinaryOperator tone, int x, int y, int ts, int px, int py) {
+        int height = heights.at(x, y);
         Area wall = new Area();
         for (int step = 1; step <= height; step++) {
-            if (mask(w.heights(), x, y, step) == GroundTiles.FULL) continue;
-            Shape surface = clippedTop(w.heights(), x, y, step, ts, px, py);
+            if (mask(heights, x, y, step) == GroundTiles.FULL) continue;
+            Shape surface = clippedTop(heights, x, y, step, ts, px, py);
             Area band = new Area();
             Area outline = new Area(surface);
             outline.add(
@@ -110,11 +116,11 @@ public final class CliffTileResolver {
             Area connected = new Area(surface);
             for (int r = -1; r <= 1; r++)
                 for (int c = -1; c <= 1; c++)
-                    if ((c != 0 || r != 0) && w.heights().at(x + c, y + r) >= step)
+                    if ((c != 0 || r != 0) && heights.at(x + c, y + r) >= step)
                         connected.add(
                                 new Area(
                                         clippedTop(
-                                                w.heights(),
+                                                heights,
                                                 x + c,
                                                 y + r,
                                                 step,
@@ -124,17 +130,17 @@ public final class CliffTileResolver {
             band.subtract(connected);
             wall.add(band);
         }
-        Shape cap = clippedTop(w.heights(), x, y, height, ts, px, py);
+        Shape cap = clippedTop(heights, x, y, height, ts, px, py);
         wall.subtract(new Area(cap));
-        int footTone = w.tone(x, y);
+        int footTone = tone.applyAsInt(x, y);
         int[] dx = {0, -1, 1, 0}, dy = {1, 0, 0, -1};
         for (int i = 0; i < 4; i++)
-            if (w.heights().inside(x + dx[i], y + dy[i])
-                    && w.heights().at(x + dx[i], y + dy[i]) < height) {
-                footTone = w.tone(x + dx[i], y + dy[i]);
+            if (heights.inside(x + dx[i], y + dy[i])
+                    && heights.at(x + dx[i], y + dy[i]) < height) {
+                footTone = tone.applyAsInt(x + dx[i], y + dy[i]);
                 break;
             }
-        art.drawCliffWall(g, wall, cap, w.tone(x, y), footTone, px, py, height * (ts / 2));
+        art.drawCliffWall(g, wall, cap, tone.applyAsInt(x, y), footTone, px, py, height * (ts / 2));
     }
 
     /** Draws the stack for CliffTileResolver. */

@@ -55,6 +55,8 @@ public final class CraftingManager {
     private long seed = Long.MIN_VALUE;
     private boolean initialized;
     private int cooldown;
+    private final Map<ItemType, Integer> bountyCapacity = new EnumMap<>(ItemType.class);
+    private long bountyCapacityTick = Long.MIN_VALUE;
     private art.ObjectArt.Sprite looseStoneSprite;
     private String placing;
     public String feedback = "E: inventory/crafting · F: gather/use station · G: recover station";
@@ -214,16 +216,22 @@ public final class CraftingManager {
         ensureWorld();
     }
 
+    public boolean requiresRecipeKnowledge(RecipeRegistry.Recipe recipe) {
+        return gp.villageResidents.hasStaffedBlacksmith() && service.ServiceCatalog.recipePrice(recipe.id()) > 0;
+    }
+
     /** Resolves the craft error result used by CraftingManager. */
     public String craftError(RecipeRegistry.Recipe r, int quantity) {
         Player p = gp.localPlayer();
         if (!available()) return "Craft in the single-player overworld.";
         if (quantity < 1 || quantity > 99 || quantity > 1 && p.craftingProgress.level < 9)
             return "Batch crafting unlocks at Level 9.";
-        String profession = professionError(p, r);
-        if (profession != null) return profession;
+        if (requiresRecipeKnowledge(r) && !p.craftingProgress.knows(r.id()))
+            return "Learn this recipe from a village blacksmith.";
         if (p.craftingProgress.level < r.level())
             return "Requires Crafting Level " + r.level() + ".";
+        String profession = professionError(p, r);
+        if (profession != null) return profession;
         if (!stationAvailable(r.station(), p))
             return "Move within two tiles of a " + r.station() + ".";
         Map<ItemType, Integer> costs = costs(r, quantity);
@@ -248,6 +256,114 @@ public final class CraftingManager {
     }
 
     /** Resolves the profession error result used by CraftingManager. */
+    public boolean bountyRecipeAvailable(RecipeRegistry.Recipe recipe, Player p, int outputRequired) {
+        if (professionError(p, recipe) != null) return false;
+        if (!recipe.station().equals("hand") && stations.stream().noneMatch(station -> station.type.equals(recipe.station())))
+            return false;
+        int batches = Math.ceilDiv(outputRequired, recipe.count());
+        return costs(recipe, batches).entrySet().stream().allMatch(ingredient -> {
+            int missing = ingredient.getValue() - InventoryTransaction.count(p, ingredient.getKey());
+            return missing <= 0 || hasBountyResource(ingredient.getKey(), missing);
+        });
+    }
+
+    public boolean hasBountyResource(ItemType type, int quantity) {
+        if (gp.generatedWorld == null || type == null) return false;
+        if (bountyCapacityTick != gp.currentTick) {
+            bountyCapacity.clear();
+            bountyCapacityTick = gp.currentTick;
+        }
+        Integer known = bountyCapacity.get(type);
+        if (known != null) return known >= quantity;
+        int capacity = bountyResourceCapacity(type);
+        bountyCapacity.put(type, capacity);
+        return capacity >= quantity;
+    }
+
+    private int bountyResourceCapacity(ItemType type) {
+        String kind = switch (type) {
+            case LOG -> "tree";
+            case STONE -> "stone";
+            case FIBER -> "grass";
+            case TWIG -> "twig";
+            case IRON_ORE -> "iron";
+            default -> "";
+        };
+        if (kind.isEmpty()) return 0;
+        var world = gp.generatedWorld;
+        int count = 0;
+        if (kind.equals("grass")) {
+            if (!ownsHarvestTool("cut")) return 0;
+            for (int row = 0; row < gp.maxWorldRow; row++)
+                for (int col = 0; col < gp.maxWorldCol; col++)
+                    if (gp.grass.isHarvestable(col, row) && world.heights().reachable(col, row)
+                            && savedHits.getOrDefault("tallgrass:" + col + ":" + row, 1) > 0
+                            && (count += 3) >= 1000) return count;
+            return count;
+        }
+        if (kind.equals("tree")) return ownsHarvestTool("axe") ? bountyTrees(1000) : 0;
+        if (kind.equals("iron") && !ownsHarvestTool("pickaxe")) return 0;
+        boolean pickaxe = kind.equals("stone") && ownsHarvestTool("pickaxe");
+        for (var resource : world.resources())
+            if (resource.kind().equals(kind) && availableBountyResource(resource.col(), resource.row(),
+                    "generated:" + resource.col() + ":" + resource.row())
+                    && (count += kind.equals("iron") ? 3 : 1) >= 1000) return count;
+        for (var prop : world.objects()) {
+            var object = prop.type();
+            int yield = switch (kind) {
+                case "stone" -> switch (object) {
+                    case ROCK_SMALL, ROCK_SMALL_MOSS -> 1;
+                    case ROCK_LARGE, ROCK_LARGE_MOSS -> pickaxe ? 4 : 0;
+                    default -> 0;
+                };
+                case "twig" -> object == WorldObjectType.TWIG ? 1 : 0;
+                default -> 0;
+            };
+            if (yield > 0 && availableBountyResource(prop.col(), prop.row(),
+                    "scenery:" + object + ":" + prop.col() + ":" + prop.row())
+                    && (count += yield) >= 1000) return count;
+        }
+        return count;
+    }
+
+    public boolean canGatherBountyLogsLater(int quantity) {
+        Player p = gp.localPlayer();
+        return p != null && (InventoryTransaction.count(p, ItemType.TWIG) + (hasBountyResource(ItemType.TWIG, 3) ? 3 : 0) >= 3)
+                && (InventoryTransaction.count(p, ItemType.STONE) + (hasBountyResource(ItemType.STONE, 2) ? 2 : 0) >= 2)
+                && bountyTrees(quantity) >= quantity;
+    }
+
+    private int bountyTrees(int quantity) {
+        int count = 0;
+        for (var prop : gp.generatedWorld.objects())
+            if (prop.type().swaysInWind() && availableBountyResource(prop.col(), prop.row(),
+                    "scenery:" + prop.type() + ":" + prop.col() + ":" + prop.row())
+                    && (count += 4) >= quantity) return count;
+        return count;
+    }
+
+    private boolean availableBountyResource(int col, int row, String id) {
+        if (gp.buildings.coversGround(col, row) || savedHits.getOrDefault(id, 1) <= 0) return false;
+        var heights = gp.generatedWorld.heights();
+        if (heights.reachable(col, row)) return true;
+        return heights.playable(col, row)
+                && (heights.reachable(col - 1, row) || heights.reachable(col + 1, row)
+                    || heights.reachable(col, row - 1) || heights.reachable(col, row + 1));
+    }
+
+    private boolean ownsHarvestTool(String tool) {
+        Player p = gp.localPlayer();
+        if (isHarvestTool(p.currentWeapon, tool)) return true;
+        return Arrays.stream(p.inventorySlots).anyMatch(item -> isHarvestTool(item, tool));
+    }
+
+    private static boolean isHarvestTool(Entity item, String tool) {
+        if (item == null || item.isPlaceholder) return false;
+        String category = item instanceof OBJ_crafted crafted ? crafted.definition.tool()
+                : item.type == Entity.type_axe ? "axe" : item.type == Entity.type_sword ? "cut" : "";
+        return tool.equals(category) || tool.equals("cut") && category.equals("axe");
+    }
+
     private String professionError(Player p, RecipeRegistry.Recipe r) {
         if (r.output() == ItemType.HEARTY_MEAL && progression.LifeSkills.level(p, 3) < 5)
             return "Requires Cooking Level 5.";
@@ -272,6 +388,7 @@ public final class CraftingManager {
         if (!InventoryTransaction.commit(
                 gp, p, costs(r, quantity), Map.of(r.output(), r.count() * quantity))) return false;
         p.progression.journal.event("craft:" + r.output(), r.count() * quantity);
+        gp.quests.bounties.crafted(p, r.id(), r.count() * quantity);
         boolean cooking = progression.LifeSkills.food(r.output()),
                 mining = r.station().equals("forge");
         int level = p.craftingProgress.level, gained;
@@ -443,6 +560,7 @@ public final class CraftingManager {
                         "+" + amount + " " + RecipeRegistry.item(drop).name(),
                         new Color(220, 231, 185));
             }
+            gp.quests.bounties.gathered(p, drop, amount);
             p.progression.life(
                     n.kind.equals("rock") || n.kind.equals("iron") ? 0 : 1,
                     required.isEmpty() ? 1 : 8);
@@ -703,10 +821,13 @@ public final class CraftingManager {
     public void reset() {
         for (WorldObject o : gp.worldObjects) o.resourceDepleted = false;
         initialized = false;
+        stationsRestored=false;
         nodes.clear();
         nodeIndex.clear();
         tallGrassNodes.clear();
         savedHits.clear();
+        bountyCapacity.clear();
+        bountyCapacityTick = Long.MIN_VALUE;
         stations.clear();
         open = false;
         placing = null;
@@ -714,6 +835,20 @@ public final class CraftingManager {
     }
 
     /** Ensures the world for CraftingManager. */
+    private boolean stationsRestored;
+
+    private void loadTownCrafting(java.util.Properties data){
+        for(String key:data.stringPropertyNames()){
+            boolean station=key.startsWith("station.");
+            if(station ? stationsRestored : !key.startsWith("resource.") || gp.generatedWorld!=null)continue;
+            String[] at=key.split("\\.");
+            int col=Integer.parseInt(at[1]),row=Integer.parseInt(at[2]);
+            int x=col*gp.tileSize+gp.tileSize/2,y=(row+1)*gp.tileSize-4;
+            String item=data.getProperty(key);
+            if(station)stations.add(new Station("town_"+col+"_"+row,RecipeRegistry.item(item).place(),item,x,y));
+            else addNode("town:"+col+":"+row,item.equals("iron_ore")?"iron":item,x,row*gp.tileSize+gp.tileSize/2,null);
+        }
+    }
     public void ensureWorld() {
         if (gp.arena.training) return;
         if (gp.localPlayer() == null || gp.localPlayer().inWell || gp.quests.inDungeon()) return;
@@ -743,6 +878,9 @@ public final class CraftingManager {
                         o.worldY,
                         o);
         }
+        if(gp.tileM.town!=null)loadTownCrafting(gp.tileM.town);
+        if(gp.generatedWorld!=null)for(var village:gp.generatedWorld.villages())
+            if(!village.editorData().isEmpty())loadTownCrafting(authoring.TownFiles.decode(village.editorData()));
         if (gp.chunks.enabled()) {
             gp.chunks.reloadResources();
             return;
@@ -1066,6 +1204,7 @@ public final class CraftingManager {
                         throw new IllegalArgumentException("Invalid resource state");
                     savedHits.put((String) k, hp);
                 });
+        stationsRestored=true;
         Set<String> ids = new HashSet<>();
         for (Object value : (List<?>) root.get("stations")) {
             Map<?, ?> s = (Map<?, ?>) value;

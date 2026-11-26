@@ -1,0 +1,44 @@
+{
+  "roomPrice": 15,
+  "wakeHour": 6,
+  "salePercent": 40,
+  "enhancementPercent": 5,
+  "products": {
+    "innkeeper": {
+      "GRILLED_FISH": [5, 8, 1],
+      "HEARTY_MEAL": [12, 4, 1],
+      "HERBAL_DRINK": [6, 8, 1]
+    },
+    "shopkeeper": {
+      "POTION_RED": [8, 10, 1],
+      "POTION_MANA": [8, 8, 1],
+      "POTION_GREATER": [18, 4, 1],
+      "WOODEN_ARROW": [2, 40, 1],
+      "FIBER": [3, 14, 1],
+      "ROPE": [6, 6, 1],
+      "LOG": [5, 12, 1],
+      "STONE": [5, 12, 1],
+      "GRILLED_FISH": [5, 6, 1],
+      "CRUDE_PICKAXE": [20, 2, 1]
+    },
+    "blacksmith": {
+      "SHIELD_WOOD": [20, 2, 2],
+      "IRON_AXE": [55, 1, 2]
+    }
+  },
+  "acceptedSales": {
+    "FIBER": 3, "ROPE": 6, "LOG": 5, "STONE": 5, "TWIG": 3,
+    "IRON_ORE": 8, "RAW_FISH": 5, "RIVER_FISH": 8, "SLIME_GEL": 5
+  },
+  "enhancementCoins": [25, 50, 100, 175, 300],
+  "enhancementMaterials": {
+    "wood": [{"LOG": 4}, {"PLANK": 3, "ROPE": 1}, {"PLANK": 5, "ROPE": 2}, {"PLANK": 7, "ROPE": 3}, {"PLANK": 10, "ROPE": 4}],
+    "metal": [{"IRON_INGOT": 1}, {"IRON_INGOT": 2}, {"IRON_INGOT": 3}, {"IRON_INGOT": 5}, {"IRON_INGOT": 8}],
+    "cloth": [{"FIBER": 4}, {"FIBER": 6, "ROPE": 1}, {"FIBER": 8, "ROPE": 2}, {"FIBER": 10, "ROPE": 3}, {"FIBER": 14, "ROPE": 4}],
+    "staff": [{"LOG": 4, "SLIME_GEL": 1}, {"PLANK": 3, "SLIME_GEL": 2}, {"PLANK": 5, "SLIME_GEL": 3}, {"PLANK": 7, "SLIME_GEL": 5}, {"PLANK": 10, "SLIME_GEL": 8}]
+  },
+  "recipePrices": {"iron_pickaxe": 35, "wooden_palisade": 28, "wooden_gate": 45},
+  "commissions": {
+    "village_roundshield": {"output": "VILLAGE_ROUNDSHIELD", "fee": 35, "materials": {"PLANK": 5, "IRON_INGOT": 2, "ROPE": 1}}
+  }
+}

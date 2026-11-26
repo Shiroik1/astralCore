@@ -48,13 +48,7 @@ public final class CharacterSprites {
         look.weaponScale = pixelMode ? 1.6f : 1f;
         int size = canvasSize();
         for (int d = 0; d < 4; d++) {
-            BufferedImage[] idle = new BufferedImage[IDLE_FRAMES];
-            for (int i = 0; i < IDLE_FRAMES; i++)
-                idle[i] =
-                        frame(DIRS[d], new CharacterArt.Pose().idle(i / (float) IDLE_FRAMES), look);
-            BufferedImage[] run = new BufferedImage[RUN_FRAMES];
-            for (int i = 0; i < RUN_FRAMES; i++)
-                run[i] = frame(DIRS[d], new CharacterArt.Pose().walk(i / (float) RUN_FRAMES), look);
+            locomotion(sprites, look, d, size);
             int attackFrames = look.weapon.isHeldSword() ? SWORD_ATTACK_FRAMES : ATTACK_FRAMES;
             BufferedImage[] atk = new BufferedImage[attackFrames];
             for (int i = 0; i < attackFrames; i++)
@@ -65,13 +59,7 @@ public final class CharacterSprites {
                                 look);
 
             if (look.weapon == art.WeaponArt.Kind.SWORD) {
-                var basic = new BufferedImage[41];
-                for (int i = 0; i < basic.length; i++) {
-                    var pose = new CharacterArt.Pose().attack(i / 40f);
-                    pose.basicSword = true;
-                    basic[i] = frame(DIRS[d], pose, look);
-                }
-                sprites.put("basic_sword_" + NAMES[d], new SpriteAnimation(basic, size, size));
+                basicSword(sprites, look, d, size);
             }
             if (look.weapon == art.WeaponArt.Kind.SWORD
                     || look.weapon.isHeldSword() && !look.weapon.isGreatsword()) {
@@ -116,12 +104,47 @@ public final class CharacterSprites {
                 sprites.put("guard_" + NAMES[d], new SpriteAnimation(guard, size, size));
             }
 
-            sprites.put("idle_" + NAMES[d], new SpriteAnimation(idle, size, size));
-            SpriteAnimation r = new SpriteAnimation(run, size, size);
-            r.frameDelay = 4; // five ticks per frame: slightly quicker eight-frame run
-            sprites.put("run_" + NAMES[d], r);
             sprites.put("attack_" + NAMES[d], new SpriteAnimation(atk, size, size));
         }
+    }
+
+    public static void buildLocomotion(Map<String, SpriteAnimation> sprites, CharacterArt.Look look) {
+        look.shadow = false;
+        for (int d = 0; d < DIRS.length; d++) locomotion(sprites, look, d, canvasSize());
+    }
+
+    static void buildVillageGuard(Map<String, SpriteAnimation> sprites, CharacterArt.Look look) {
+        look.shadow = false;
+        look.weaponScale = pixelMode ? 1.6f : 1f;
+        int size = canvasSize();
+        for (int d = 0; d < DIRS.length; d++) {
+            locomotion(sprites, look, d, size);
+            basicSword(sprites, look, d, size);
+        }
+    }
+
+    private static void basicSword(Map<String, SpriteAnimation> sprites, CharacterArt.Look look, int direction, int size) {
+        var basic = new BufferedImage[41];
+        for (int i = 0; i < basic.length; i++) {
+            var pose = new CharacterArt.Pose().attack(i / 40f);
+            pose.basicSword = true;
+            basic[i] = frame(DIRS[direction], pose, look);
+        }
+        sprites.put("basic_sword_" + NAMES[direction], new SpriteAnimation(basic, size, size));
+    }
+
+    private static void locomotion(Map<String, SpriteAnimation> sprites, CharacterArt.Look look, int d, int size) {
+        BufferedImage[] idle = new BufferedImage[IDLE_FRAMES];
+        for (int i = 0; i < IDLE_FRAMES; i++)
+            idle[i] =
+                    frame(DIRS[d], new CharacterArt.Pose().idle(i / (float) IDLE_FRAMES), look);
+        BufferedImage[] run = new BufferedImage[RUN_FRAMES];
+        for (int i = 0; i < RUN_FRAMES; i++)
+            run[i] = frame(DIRS[d], new CharacterArt.Pose().walk(i / (float) RUN_FRAMES), look);
+        sprites.put("idle_" + NAMES[d], new SpriteAnimation(idle, size, size));
+        SpriteAnimation r = new SpriteAnimation(run, size, size);
+        r.frameDelay = 4; // five ticks per frame: slightly quicker eight-frame run
+        sprites.put("run_" + NAMES[d], r);
     }
 
     /** Resolves the frame result used by CharacterSprites. */

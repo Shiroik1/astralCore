@@ -13,17 +13,17 @@ public final class ElevationCollisionHandler {
                 lastX = Math.floorDiv(right, ts),
                 firstY = Math.floorDiv(top, ts),
                 lastY = Math.floorDiv(bottom, ts);
-        int level = map.at(firstX, firstY), inset = Math.max(2, ts / 8);
+        int inset = Math.max(2, ts / 8);
         for (int y = firstY; y <= lastY; y++)
             for (int x = firstX; x <= lastX; x++) {
-                if (!map.playable(x, y) || map.at(x, y) != level) return true;
+                if (!map.playable(x, y)) return true;
                 int px = x * ts, py = y * ts;
-                if ((!map.playable(x - 1, y) || map.at(x - 1, y) != level) && left < px + inset
-                        || (!map.playable(x + 1, y) || map.at(x + 1, y) != level)
+                if (!map.connects(x, y, x - 1, y) && left < px + inset
+                        || !map.connects(x, y, x + 1, y)
                                 && right >= px + ts - inset
-                        || (!map.playable(x, y - 1) || map.at(x, y - 1) != level)
+                        || !map.connects(x, y, x, y - 1)
                                 && top < py + inset
-                        || (!map.playable(x, y + 1) || map.at(x, y + 1) != level)
+                        || !map.connects(x, y, x, y + 1)
                                 && bottom >= py + ts - inset) return true;
             }
         return false;

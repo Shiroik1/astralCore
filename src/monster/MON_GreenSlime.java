@@ -68,7 +68,15 @@ public class MON_GreenSlime extends Monster implements SlimeActor {
         cooldown = Math.max(cooldown, ticks);
     }
 
+    private int lastSeenX, lastSeenY;
+    private long pursueUntil;
     private final ai.Pathfinder route;
+    private VillageGuard guardVictim;
+    private boolean guardHit, roamingHop;
+
+    @Override
+    public boolean supportsVillageDefense() { return nestId.isEmpty(); }
+
 
     /**
      * Creates a MON_GreenSlime instance and initializes the state required by its collaborators.
@@ -174,13 +182,27 @@ public class MON_GreenSlime extends Monster implements SlimeActor {
             endInvestigation(true);
             if (state == State.INVESTIGATE) enter(State.IDLE);
         }
-        Player target = findNearestPlayer();
+        Entity target = defenseTarget();
         int ts = gp.tileSize;
         boolean visible =
-                SlimeMotion.activePlayer(gp, target)
+                SlimeMotion.activeTarget(gp, target)
+                        && (!supportsVillageDefense() || gp.villageDefense.mayPursue(this, target))
                         && SlimeMotion.distance(this, target) <= aggroRange * ts
                         && SlimeMotion.sight(gp, this, target);
-        if (visible) investigationFailed = false;
+        if (visible) {
+            investigationFailed = false;
+            lastSeenX = SlimeMotion.centerX(target) - solidArea.x - solidArea.width / 2;
+            lastSeenY = SlimeMotion.centerY(target) - solidArea.y - solidArea.height / 2;
+            pursueUntil = gp.currentTick + 110;
+        }
+        boolean pursuing = visible || gp.currentTick < pursueUntil && SlimeMotion.activeTarget(gp, target)
+                && (!supportsVillageDefense() || gp.villageDefense.mayPursue(this, target))
+                && Math.hypot(worldX - lastSeenX, worldY - lastSeenY) > ts / 3.0;
+        var exit = supportsVillageDefense() && !pursuing && !committed() ? protectedExit() : null;
+        if (exit != null && state != State.RECOVERY && state != State.WANDER) {
+            if (investigating()) endInvestigation(false);
+            state = State.RETURN;
+        }
         boolean outside =
                 !investigating() && Math.hypot(worldX - homeX, worldY - homeY) > LEASH_TILES * ts;
         if (visible && state == State.INVESTIGATE) {
@@ -189,7 +211,7 @@ public class MON_GreenSlime extends Monster implements SlimeActor {
         }
         int previousX = worldX, previousY = worldY;
         if (!committed() && state != State.RECOVERY && state != State.WANDER) {
-            if (outside || !visible && (state == State.CHASE || state == State.RETURN))
+            if (outside || !pursuing && (state == State.CHASE || state == State.RETURN))
                 state = State.RETURN;
             else if (visible && state == State.IDLE) enter(State.CHASE);
         }
@@ -200,25 +222,31 @@ public class MON_GreenSlime extends Monster implements SlimeActor {
                     enter(State.IDLE);
                 } else if (++timer >= 18) {
                     speed = 2;
+                    if (supportsVillageDefense() && !gp.villageDefense.mayWanderAt(this, investigationX, investigationY)) {
+                        endInvestigation(false);
+                        enter(State.RETURN);
+                        break;
+                    }
                     route.toward(this, investigationX, investigationY);
-                    hopInDirection(State.WANDER);
+                    hopInDirection(State.WANDER, supportsVillageDefense());
                 }
             }
             case IDLE -> {
                 if (++timer >= wait) {
                     returningHop = false;
-                    startHop(
-                            homeX + ThreadLocalRandom.current().nextInt(-2, 3) * ts,
-                            homeY + ThreadLocalRandom.current().nextInt(-2, 3) * ts,
-                            State.WANDER);
+                    int x = homeX + ThreadLocalRandom.current().nextInt(-2, 3) * ts;
+                    int y = homeY + ThreadLocalRandom.current().nextInt(-2, 3) * ts;
+                    if (!supportsVillageDefense() || gp.villageDefense.mayWanderAt(this, x, y))
+                        startHop(x, y, State.WANDER, supportsVillageDefense());
+                    else timer = 0;
                 }
             }
             case CHASE -> {
-                if (!visible || outside) {
+                if (!pursuing || outside) {
                     enter(State.RETURN);
                     break;
                 }
-                if (cooldown == 0
+                if (visible && cooldown == 0
                         && SlimeMotion.distance(this, target) <= ts * ATTACK_TILES
                         && attackSlot()) {
                     goalX =
@@ -234,21 +262,25 @@ public class MON_GreenSlime extends Monster implements SlimeActor {
                                     - solidArea.y
                                     - solidArea.height / 2;
                     direction = SlimeMotion.facing(goalX - worldX, goalY - worldY);
+                    guardVictim = target instanceof VillageGuard guard ? guard : null;
+                    guardHit = false;
                     enter(State.WINDUP);
                 } else if (++timer >= 18) {
                     speed = 2;
-                    route.chase(this, target);
-                    hopInDirection(State.WANDER);
+                    route.toward(this, lastSeenX, lastSeenY);
+                    hopInDirection(State.WANDER, false);
                 }
             }
             case RETURN -> {
-                if (Math.hypot(worldX - homeX, worldY - homeY) < ts / 2.0) {
+                if (exit == null && Math.hypot(worldX - homeX, worldY - homeY) < ts / 2.0) {
                     enter(State.IDLE);
                     wait = 60;
                 } else if (++timer >= 22) {
                     speed = 2;
-                    route.toward(this, homeX, homeY);
-                    hopInDirection(State.RETURN);
+                    int x = exit == null ? homeX : exit.col() * ts + ts / 2 - solidArea.x - solidArea.width / 2;
+                    int y = exit == null ? homeY : exit.row() * ts + ts / 2 - solidArea.y - solidArea.height / 2;
+                    route.toward(this, x, y);
+                    hopInDirection(State.RETURN, false);
                 }
             }
             case WANDER -> {
@@ -258,7 +290,7 @@ public class MON_GreenSlime extends Monster implements SlimeActor {
                     enter(
                             returningHop || outside
                                     ? State.RETURN
-                                    : visible
+                                    : pursuing
                                             ? State.CHASE
                                             : investigating() ? State.INVESTIGATE : State.IDLE);
                     wait = 45 + ThreadLocalRandom.current().nextInt(100);
@@ -283,7 +315,7 @@ public class MON_GreenSlime extends Monster implements SlimeActor {
                 if (++timer >= RECOVERY_TICKS) {
                     if (visible && investigating()) endInvestigation(false);
                     enter(
-                            visible && !outside
+                            pursuing && !outside
                                     ? State.CHASE
                                     : investigating() ? State.INVESTIGATE : State.RETURN);
                 }
@@ -320,34 +352,20 @@ public class MON_GreenSlime extends Monster implements SlimeActor {
     }
 
     /** Performs the hop in direction operation for MON_GreenSlime. */
-    private void hopInDirection(State next) {
+    private void hopInDirection(State next, boolean wandering) {
         if (speed == 0) {
             timer = 0;
             return;
         }
         returningHop = next == State.RETURN;
         var point = route.waypoint();
-        boolean horizontal = direction.equals("right") || direction.equals("left");
-        int distance =
-                Math.min(
-                        gp.tileSize * 3 / 4,
-                        Math.abs(horizontal ? point.x - worldX : point.y - worldY));
-        int x =
-                worldX
-                        + (direction.equals("right")
-                                ? distance
-                                : direction.equals("left") ? -distance : 0);
-        int y =
-                worldY
-                        + (direction.equals("down")
-                                ? distance
-                                : direction.equals("up") ? -distance : 0);
-        // Returning hops still use WANDER's movement, and reevaluate home/aggro when landing.
-        startHop(x, y, State.WANDER);
+        // Returning hops share WANDER movement and reevaluate arrival when landing.
+        startHop(point.x, point.y, State.WANDER, wandering);
     }
 
     /** Starts the hop for MON_GreenSlime. */
-    private void startHop(int x, int y, State next) {
+    private void startHop(int x, int y, State next, boolean wandering) {
+        roamingHop = wandering;
         startX = worldX;
         startY = worldY;
         double dx = x - worldX, dy = y - worldY, len = Math.max(1, Math.hypot(dx, dy));
@@ -374,7 +392,14 @@ public class MON_GreenSlime extends Monster implements SlimeActor {
             tx = worldX + Math.round((tx - worldX) * (100 - slow) / 100f);
             ty = worldY + Math.round((ty - worldY) * (100 - slow) / 100f);
         }
-        moving = SlimeMotion.move(gp, this, tx, ty, true);
+        if (attackingHop || !roamingHop || gp.villageDefense.mayWanderAt(this, tx, ty))
+            moving = SlimeMotion.move(gp, this, tx, ty, true);
+        if (attackingHop && !guardHit && SlimeMotion.activeTarget(gp, guardVictim)
+                && SlimeMotion.body(this, worldX, worldY).intersects(
+                        SlimeMotion.body(guardVictim, guardVictim.worldX, guardVictim.worldY))) {
+            guardHit = true;
+            guardVictim.receiveHostileHit(this, attack);
+        }
         if (attackingHop)
             for (int i = 0; i < gp.players.length; i++) {
                 Player p = gp.players[i];
@@ -385,6 +410,7 @@ public class MON_GreenSlime extends Monster implements SlimeActor {
                     SlimeMotion.hit(gp, this, p, attack);
                 }
             }
+        if (attackingHop) gp.villageResidents.hostileHit(this, SlimeMotion.body(this, worldX, worldY), attack);
     }
 
     /** Resolves the sprite lift pixels result used by MON_GreenSlime. */

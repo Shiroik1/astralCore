@@ -1,16 +1,23 @@
 package world.generation;
 
 import art.Terrain;
+import building.BuildingLayout;
 
 import world.WorldObjectType;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Generation data only: no live entities, images, camera, or gameplay state. Arrays are [col][row].
  */
 public final class GeneratedWorld {
-    public record Placement(WorldObjectType type, int col, int row) {}
+    public record Placement(WorldObjectType type, int col, int row, String buildingId) {
+        public Placement(WorldObjectType type,int col,int row){this(type,col,row,null);}
+        public art.ObjectArt.Sprite sprite(int size){
+            return buildingId==null ? type.sprite(size) : art.BuildingCatalog.get(buildingId,java.util.Map.of(),size).sprite();
+        }
+    }
 
     public final WorldConfig config;
     public final int generatorVersion;
@@ -44,6 +51,49 @@ public final class GeneratedWorld {
 
     private RegionMap regions;
     private List<Resource> resources = List.of();
+    private SettlementManager settlements = SettlementManager.EMPTY;
+    private Map<String, VillageLayout> villageLayouts = Map.of();
+    private final VillageProtection villageProtection = new VillageProtection(this);
+    private Map<String, String> villageDiagnostics = Map.of();
+    private BuildingLayout initialVillageBuildings;
+
+    public VillageLayout village(String id) {
+        return villageLayouts.get(id);
+    }
+
+    public boolean hasVillages() { return !villageLayouts.isEmpty(); }
+
+    public VillageProtection villageProtection() { return villageProtection; }
+
+    public List<VillageLayout> villages() {
+        return settlements.all().stream().map(site -> village(site.id()))
+                .filter(java.util.Objects::nonNull).toList();
+    }
+
+    public String villageDiagnostic(String id) {
+        return villageDiagnostics.getOrDefault(id, village(id) == null
+                ? "No finalized village layout" : "Saved layout passed initial accessibility validation");
+    }
+
+    public BuildingLayout initialVillageBuildings() {
+        return initialVillageBuildings == null ? null : new BuildingLayout(initialVillageBuildings);
+    }
+
+    void villages(List<VillageLayout> plans, BuildingLayout buildings, Map<String, String> diagnostics) {
+        var indexed = new java.util.HashMap<String, VillageLayout>();
+        for (var plan : plans) indexed.put(plan.settlementId(), plan);
+        villageLayouts = Map.copyOf(indexed);
+        villageDiagnostics = Map.copyOf(diagnostics);
+        initialVillageBuildings = buildings.empty() ? null : buildings;
+    }
+
+    public SettlementManager settlements() {
+        return settlements;
+    }
+
+    void settlements(SettlementManager value) {
+        settlements = value;
+    }
 
     public record Resource(String kind, int col, int row) {}
 
@@ -146,6 +196,14 @@ public final class GeneratedWorld {
         slimeNest = plan;
         for (int r = plan.row(); r < plan.row() + plan.size(); r++)
             for (int c = plan.col(); c < plan.col() + plan.size(); c++) reserved[c][r] = true;
+    }
+
+    void reserveSettlement(SettlementInstance.Bounds bounds) {
+        for (int row = bounds.row(); row < bounds.bottom(); row++)
+            for (int col = bounds.col(); col < bounds.right(); col++) {
+                reserved[col][row] = true;
+                reserveAccess(col, row);
+            }
     }
 
     public final int spawnCol, spawnRow;

@@ -95,9 +95,11 @@ public final class CraftingUI {
                 g.setColor(new Color(0x4E5C65));
                 g.fillRoundRect(rect.x, rect.y, rect.width, rect.height, 5, 5);
             }
-            g.setColor(progress.level >= r.level() ? new Color(0xF2E9D6) : new Color(0x948D90));
+            boolean known = !manager.requiresRecipeKnowledge(r) || progress.knows(r.id());
+            g.setColor(known && progress.level >= r.level()
+                    ? new Color(0xF2E9D6) : new Color(0x948D90));
             g.drawString(
-                    "L" + r.level() + " " + RecipeRegistry.item(r.output()).name(),
+                    "L" + r.level() + " " + RecipeRegistry.item(r.output()).name() + (known ? "" : " [Unlearned]"),
                     rect.x + 7,
                     ry + 17);
         }

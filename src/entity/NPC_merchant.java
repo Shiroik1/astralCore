@@ -22,6 +22,7 @@ public final class NPC_merchant extends Entity {
     /** Returns the image for NPC_merchant. */
     public void getImage() {
         CharacterArt.Look look = new CharacterArt.Look();
+        look.face = new art.FaceArt(6, 5, 0, 0, 0, 0);
         look.outfit =
                 new CharacterOutfit(
                         new Color(0x704A38),

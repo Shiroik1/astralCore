@@ -39,6 +39,7 @@ public final class WorldChunks {
     private final Gamepanel gp;
     private final Map<Long, Chunk> plan = new LinkedHashMap<>();
     private final Set<Long> resident = new HashSet<>();
+    private Set<Long> activeKeys = Set.of();
     private final IdentityHashMap<entity.Entity, Long> moving = new IdentityHashMap<>();
     private boolean installed;
     private long tick;
@@ -68,6 +69,7 @@ public final class WorldChunks {
         installed = gp.generatedWorld != null;
         plan.clear();
         resident.clear();
+        activeKeys = Set.of();
         moving.clear();
         tick = 0;
         if (!installed) return;
@@ -77,6 +79,12 @@ public final class WorldChunks {
                 plan.put(key(x, y), new Chunk(x, y));
         for (var p : gp.generatedWorld.objects())
             chunk(Math.floorDiv(p.col(), size), Math.floorDiv(p.row(), size)).placements.add(p);
+        for (var village : gp.generatedWorld.villages()) {
+            var cell = village.bounty();
+            var board = new world.generation.GeneratedWorld.Placement(
+                    world.WorldObjectType.BOUNTY_BOARD, cell.col(), cell.row());
+            chunk(Math.floorDiv(cell.col(), size), Math.floorDiv(cell.row(), size)).placements.add(board);
+        }
         for (var r : gp.generatedWorld.resources())
             chunk(Math.floorDiv(r.col(), size), Math.floorDiv(r.row(), size)).resources.add(r);
     }
@@ -143,6 +151,7 @@ public final class WorldChunks {
                                 gp.screenWidth + margin * 2,
                                 gp.screenHeight + margin * 2));
             }
+        activeKeys = Collections.unmodifiableSet(active);
         wanted.addAll(active);
         include(wanted, camera(16));
         List<Chunk> ordered = new ArrayList<>();
@@ -193,7 +202,7 @@ public final class WorldChunks {
         c.state = State.REQUESTED;
         c.state = State.LOADING;
         for (var p : c.placements) {
-            WorldObject object = new WorldObject(gp, p.type(), p.col(), p.row(), null);
+            WorldObject object = new WorldObject(gp, p.type(), p.col(), p.row(), null, p.buildingId(), java.util.Map.of());
             if (gp.buildings.sceneryCleared(object)) continue;
             c.scenery.add(object);
             gp.worldObjects.add(object);
@@ -274,6 +283,8 @@ public final class WorldChunks {
                         Math.floorDiv(worldY, gp.tileSize * ChunkConfig.SIZE));
         return c != null && c.state == State.ACTIVE;
     }
+
+    public Set<Long> activeKeys() { return activeKeys; }
 
     /** Evaluates the loaded at condition for WorldChunks. */
     public boolean loadedAt(int col, int row) {

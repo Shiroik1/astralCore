@@ -26,7 +26,7 @@ public record WorldConfig(
         TEMPERATE_GRASSLAND
     }
 
-    public static final int GENERATOR_VERSION = 11;
+    public static final int GENERATOR_VERSION = 19;
 
     /** Creates a WorldConfig instance and initializes the state required by its collaborators. */
     public WorldConfig {
@@ -60,7 +60,7 @@ public record WorldConfig(
 
     /** Resolves the development defaults result used by WorldConfig. */
     public static WorldConfig developmentDefaults() {
-        String mode = System.getProperty("astral.world.mode", "procedural");
+        String mode = System.getProperty("astral.world.mode", System.getProperty("astral.town","").isEmpty() ? "procedural" : "authored");
         if (!mode.equals("procedural") && !mode.equals("authored"))
             throw new IllegalArgumentException("astral.world.mode must be procedural or authored");
         return new WorldConfig(

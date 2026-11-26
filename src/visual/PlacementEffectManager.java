@@ -69,6 +69,10 @@ public final class PlacementEffectManager {
         Particle.placementSmoke(gp, (float) x, (float) y, (float) width, 0, false, LARGE_PUFFS);
     }
 
+    public boolean hasFloorAnimations() { return !floors.isEmpty(); }
+
+    public boolean hasStructureAnimations() { return !structures.isEmpty(); }
+
     /** Performs the floor operation for PlacementEffectManager. */
     public void floor(Graphics2D g, int col, int row) {
         if (floors.isEmpty()) return;

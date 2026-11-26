@@ -1,0 +1,16 @@
+{
+  "id":"travelers","start":"merchant",
+  "nodes":[
+    {"id":"merchant","text":"The road changes every day. My prices change a little less often."},
+    {"id":"adventurer","text":"If you pass the forest before dusk, watch for movement beyond the first line of trees."},
+    {"id":"scholar","text":"The oldest maps are full of empty spaces. Those are the parts I like best."},
+    {"id":"craftsman","text":"A good tool should outlast the journey that paid for it."},
+    {"id":"pilgrim","text":"A journey goes one step at a time. Even the hills know when to rest."},
+    {"id":"zawgyi","text":"Ah, a traveler! Need a miracle? I have several in this bag. The small ones are cheaper."},
+    {"id":"zawgyi_return","text":"Still alive, I see! Excellent. You were always my favorite kind of customer."},
+    {"id":"zawgyi_joke","text":"You look like you've had an adventure. Wait, don't tell me. I charge extra for stories with teeth."},
+    {"id":"zawgyi_reflect","text":"Odd, isn't it? We spend our lives gathering things, and time never once asks before it takes them back."},
+    {"id":"return","text":"We've crossed paths before. I hope the road has been kind to you."},
+    {"id":"rest","text":"I'm resting for a while. Come back when the day's work begins."}
+  ]
+}

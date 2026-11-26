@@ -19,7 +19,9 @@ public final class TerrainHeightResolver {
 
     /** Resolves the lift result used by TerrainHeightResolver. */
     public static int lift(Gamepanel gp, Entity e) {
-        if (!active(gp) || e instanceof CliffLayer) return 0;
+        if (e instanceof CliffLayer || gp.tileM == null || gp.quests != null && gp.quests.inDungeon()) return 0;
+        var heights = gp.tileM.physicalHeights();
+        if (heights == null) return 0;
         if (e.groundElevation >= 0) return e.groundElevation * (gp.tileSize / 2);
         int x =
                 e instanceof WorldObject o
@@ -31,7 +33,14 @@ public final class TerrainHeightResolver {
                         ? o.row
                         : Math.floorDiv(
                                 e.worldY + e.solidArea.y + e.solidArea.height - 1, gp.tileSize);
-        return gp.generatedWorld.heights().at(x, y) * (gp.tileSize / 2);
+        int size=gp.tileSize, lift=heights.at(x,y)*(size/2);
+        var stair=heights.stair(x,y);
+        if(stair==null)return lift;
+        int footX=e.worldX+e.solidArea.x+e.solidArea.width/2;
+        int footY=e.worldY+e.solidArea.y+e.solidArea.height-1;
+        int progress=stair.dx!=0?Math.floorMod(footX,size):Math.floorMod(footY,size);
+        if(stair.dx+stair.dy<0)progress=size-progress;
+        return lift+progress*(size/2)/size;
     }
 
     /** Resolves the camera origin result used by TerrainHeightResolver. */

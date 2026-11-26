@@ -30,6 +30,7 @@ public class NPC_oldman extends Entity {
     /** Returns the image for NPC_oldman. */
     public void getImage() {
         CharacterArt.Look look = new CharacterArt.Look();
+        look.face = new art.FaceArt(2, 3, 1, 17, 4, 17);
         look.outfit = TEMPORARY_OUTFIT;
         CharacterSprites.build(sprites, look);
         // Entity uses walk_* while Player uses run_*; both use the same base rig.

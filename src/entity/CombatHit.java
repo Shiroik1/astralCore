@@ -1,5 +1,6 @@
 package entity;
 
+import java.awt.Rectangle;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -21,6 +22,39 @@ public final class CombatHit {
 
     private final Set<Monster> targets = Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean impactFeedback;
+
+    static Rectangle meleeBounds(Entity actor, String facing) {
+        int x = actor.worldX + actor.solidArea.x,
+                y = actor.worldY + actor.solidArea.y,
+                width = actor.attackArea.width,
+                reach = actor.attackArea.height;
+        return switch (facing) {
+            case "up" ->
+                    new Rectangle(x + actor.solidArea.width / 2 - width / 2, y - reach + 2, width, reach);
+            case "down" ->
+                    new Rectangle(
+                            x + actor.solidArea.width / 2 - width / 2,
+                            y + actor.solidArea.height - 2,
+                            width,
+                            reach);
+            case "left" ->
+                    new Rectangle(
+                            x - reach + 2, y + actor.solidArea.height / 2 - width / 2, reach, width);
+            default ->
+                    new Rectangle(
+                            x + actor.solidArea.width - 2,
+                            y + actor.solidArea.height / 2 - width / 2,
+                            reach,
+                            width);
+        };
+    }
+
+    static int effectiveArmor(Entity target) {
+        return Math.max(0, (int) Math.ceil(target.defense
+                * (1 - target.getStatusEffectValue("exposed") / 100.0))
+                - Math.max(target.getStatusEffectValue("armorBreak"),
+                        target.getStatusEffectValue(BerserkerCombat.SUNDERED)));
+    }
 
     /** A cleave can damage several enemies without repeatedly pausing the same swing. */
     public boolean claimImpactFeedback() {

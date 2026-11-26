@@ -64,6 +64,7 @@ public final class InteractionTargetResolver {
                 || p.isDead
                 || p.inDialogue
                 || p.merchantOpen
+                || gp.quests.bounties.blocks(p)
                 || p.inWell != gp.quests.inDungeon()
                 || gp.quests.isBossIntro();
     }
@@ -87,7 +88,8 @@ public final class InteractionTargetResolver {
     /** Performs the offer operation for InteractionTargetResolver. */
     public void offer(Object token, String id, Rectangle footprint, int priority, Runnable action) {
         Player p = player();
-        if (!accepts(p, footprint, token)) return;
+        if (!accepts(p, footprint, token)
+                && !(token instanceof AuthoredNpc npc && !unavailable(p) && validator.innkeeperReach(p,npc))) return;
         Target candidate =
                 new Target(
                         token,
@@ -121,13 +123,16 @@ public final class InteractionTargetResolver {
                 gp.memorials.collectTargets(this);
                 gp.crafting.collectTargets(this);
                 gp.buildings.collectTargets(this);
+                gp.villageResidents.collectTargets(this);
+                gp.travelers.collectTargets(this);
+                gp.villageServices.collectTargets(this);
                 for (WorldObject o : gp.worldObjects.query(validator.frontBounds(p)))
                     if (!o.resourceDepleted && o.isInteractive())
                         offer(
                                 o,
                                 "scenery:" + o.kind + ":" + o.col + ":" + o.row,
                                 o.interactionFootprint(),
-                                2,
+                                o.kind == world.WorldObjectType.BOUNTY_BOARD ? 4 : 2,
                                 () -> o.interact(p));
                 for (int i = 0; i < gp.obj.length; i++) {
                     Entity item = gp.obj[i];

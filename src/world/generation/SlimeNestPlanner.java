@@ -22,6 +22,8 @@ final class SlimeNestPlanner {
         int width = w.config.width(), height = w.config.height();
         var cfg = w.nestConfig;
         int[][] parent = new int[width][height];
+        var starterVillage = w.settlements().getStarterSettlement();
+        var village = starterVillage == null ? null : starterVillage.footprint();
         boolean[][] reached = new boolean[width][height];
         var queue = new ArrayDeque<Integer>();
         queue.add(w.spawnRow * width + w.spawnCol);
@@ -36,6 +38,7 @@ final class SlimeNestPlanner {
                         || c >= width
                         || r >= height
                         || reached[c][r]
+                        || village != null && village.contains(c, r)
                         || starterBuffer(w, c, r)
                         || (!PlacementRules.walkableTerrain(w.terrain(c, r))
                                 || w.heights() != null && !w.heights().flat(c, r, 1))) continue;
@@ -65,6 +68,8 @@ final class SlimeNestPlanner {
                                 closestY = Math.max(y, Math.min(w.spawnRow, y + size));
                         if (Math.hypot(closestX - w.spawnCol, closestY - w.spawnRow)
                                 < cfg.spawnSafety()) continue;
+                        if (village != null && village.separation(new SettlementInstance.Bounds(x, y, size, size))
+                                < (preference == 0 ? 15 : 6)) continue;
                         boolean fits = true;
                         for (int r = y; r < y + size && fits; r++)
                             for (int c = x; c < x + size; c++)

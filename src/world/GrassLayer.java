@@ -76,7 +76,12 @@ public class GrassLayer {
             return;
         }
 
-        if (gp.arena.training) {
+        if (gp.arena.training || gp.tileM.town!=null) {
+            if(gp.tileM.town!=null)for(String key:gp.tileM.town.stringPropertyNames()){
+                if(!key.startsWith("meadow."))continue;
+                String[] at=key.split("\\.");
+                cells[Integer.parseInt(at[1])][Integer.parseInt(at[2])]=(byte)((authoring.TownFiles.meadowType(gp.tileM.town.getProperty(key))-1)*4+3);
+            }
             rebuildDepthTufts();
             return;
         }

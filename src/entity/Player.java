@@ -14,6 +14,7 @@ import object.*;
 import progression.LifeSkills;
 import progression.Progression;
 import progression.Talents;
+import service.ServiceCatalog;
 
 import java.awt.*;
 import java.awt.geom.AffineTransform;
@@ -36,6 +37,7 @@ public class Player extends Entity {
     public final PriestCombat priest = new PriestCombat(this);
     public final BerserkerCombat berserker = new BerserkerCombat(this);
     public final PaladinCombat paladin = new PaladinCombat(this);
+    public art.FaceArt face = art.FaceArt.DEFAULT;
     public String gender = "male";
     public int hairStyle = -1, hairColor = -1;
 
@@ -49,9 +51,16 @@ public class Player extends Entity {
     public boolean merchantOpen;
     public long shopChangedInputTick;
     public String shopMessage = "";
+    private int dialogueScreenPage;
     public String dialogueText = "";
     public String dialogueTag = "";
     private java.util.List<String> sessionDialogue = java.util.List.of();
+    private VillageResident villageSpeaker;
+    private String villageSpeakerName;
+    private authoring.CharacterDialogue.Node authoredNode;
+    private final java.util.Set<String> offeredDialogueQuests = new java.util.TreeSet<>();
+    private final java.util.Set<String> completedDialogueQuests = new java.util.TreeSet<>();
+    private final java.util.Map<String,String> lastAuthoredConversations = new java.util.LinkedHashMap<>();
     private int dialogueRevealCounter = 0;
     private final int dialogueRevealSpeed =
             2; // ticks per revealed character — lower = faster typing
@@ -61,6 +70,7 @@ public class Player extends Entity {
     private ArrayDeque<InputState> inputHistory = new ArrayDeque<>();
     private final int inputHistoryCapacity = 128; // ~2s at 60fps — this isn't consumed yet
     public long lastProcessedInputTick = 0;
+    public long lastCombatTick = -1000;
     public int previousEventX = -9999, previousEventY = -9999;
     public boolean canTouchEvent = true;
 
@@ -237,6 +247,10 @@ public class Player extends Entity {
                         * (gp.arena.training
                                 ? main.CombatArena.START_Y
                                 : gp.generatedWorld == null ? 28 : gp.generatedWorld.spawnRow);
+        if(gp.tileM!=null && gp.tileM.town!=null){
+            worldX=Integer.parseInt(gp.tileM.town.getProperty("spawnX","25"))*gp.tileSize;
+            worldY=Integer.parseInt(gp.tileM.town.getProperty("spawnY","28"))*gp.tileSize;
+        }
         direction = "down";
     }
 
@@ -416,7 +430,8 @@ public class Player extends Entity {
     /** Reads torso armor from the same definition used by its item tooltip. */
     private int torsoArmor() {
         var e = object.EquipmentDatabase.forItem(equippedItem(EQUIP_TORSO));
-        return e == null ? 0 : e.armor();
+        return e == null ? 0 : ServiceCatalog.scale(e.armor(),
+                ServiceCatalog.rank(equippedItem(EQUIP_TORSO)));
     }
 
     /** Returns the defense for Player. */
@@ -425,7 +440,7 @@ public class Player extends Entity {
             var plate = paladinOutfit(equippedItem(EQUIP_TORSO));
             return defense =
                     (plate == null ? 0 : torsoArmor())
-                            + (currentShield == null ? 0 : currentShield.defenseValue);
+                            + shieldDefense();
         }
         if (isBerserker()) {
             var gear = berserkerOutfit(equippedItem(EQUIP_TORSO));
@@ -447,7 +462,17 @@ public class Player extends Entity {
             var gear = rangerOutfit(equippedItem(EQUIP_TORSO));
             return defense = gear == null ? 0 : torsoArmor();
         }
-        return defense = dexterity * currentShield.defenseValue;
+        return defense = dexterity * shieldDefense();
+    }
+
+    private int shieldDefense() {
+        return currentShield == null ? 0
+                : ServiceCatalog.scale(currentShield.defenseValue, currentShield.enhancementRank);
+    }
+
+    public void receiveCoins(int amount) {
+        if (amount < 0) throw new IllegalArgumentException("Negative coin reward");
+        coin = (int) Math.min(Integer.MAX_VALUE, (long) coin + amount);
     }
 
     /**
@@ -460,7 +485,7 @@ public class Player extends Entity {
             return attack =
                     (int)
                             Math.round(
-                                    (c.attackValue + 10)
+                                    (ServiceCatalog.enhancedPower(c, c.attackValue) + 10)
                                             * Progression.multiplier(
                                                     c.type == type_staff
                                                             ? intelligence
@@ -468,32 +493,27 @@ public class Player extends Entity {
                                                                     ? dexterity
                                                                     : strength)
                                             * Talents.damage(this, c.type));
+        double weaponPower = ServiceCatalog.enhancedPower(currentWeapon, currentWeapon.attackValue);
         if (isPaladin())
-            return attack = hasPaladinSword() ? strength + currentWeapon.attackValue : 0;
+            return attack = hasPaladinSword() ? strength + (int) Math.round(weaponPower) : 0;
         if (isBerserker())
-            return attack = hasGreatsword() ? strength + currentWeapon.attackValue : 0;
+            return attack = hasGreatsword() ? strength + (int) Math.round(weaponPower) : 0;
         if (isRanger())
             return attack =
                     hasBow()
                             ? (int)
                                     Math.round(
-                                            (10 + currentWeapon.attackValue)
+                                            (10 + weaponPower)
                                                     * Progression.multiplier(dexterity)
                                                     * Talents.damage(this, type_bow))
                             : 0;
         if (isAssassin() && hasDaggers()) {
-            int power =
-                    currentWeapon instanceof OBJ_rewardweapon reward
-                            ? (reward.kind.isHell() ? 13 : 9)
-                            : currentWeapon.attackValue;
-            return attack = dexterity + power;
+            double power = ServiceCatalog.enhancedPower(currentWeapon, ServiceCatalog.weaponBase(currentWeapon));
+            return attack = dexterity + (int) Math.round(power);
         }
         if (usesMana()) {
             if (!hasStaff()) return attack = 0;
-            int power =
-                    currentWeapon instanceof OBJ_rewardweapon reward
-                            ? (reward.kind.isHell() ? 12 : 7)
-                            : currentWeapon.attackValue;
+            double power = ServiceCatalog.enhancedPower(currentWeapon, ServiceCatalog.weaponBase(currentWeapon));
             return attack =
                     (int)
                             Math.round(
@@ -505,7 +525,7 @@ public class Player extends Entity {
                 (int)
                         Math.round(
                                 10
-                                        * currentWeapon.attackValue
+                                        * weaponPower
                                         * Progression.multiplier(strength)
                                         * Talents.damage(this, type_sword));
     }
@@ -654,6 +674,7 @@ public class Player extends Entity {
             Color skin,
             Color eye,
             Color blush,
+            art.FaceArt face,
             art.CharacterOutfit outfit) {}
 
     // Bounded because independent apparel slots allow many outfit combinations.
@@ -668,6 +689,7 @@ public class Player extends Entity {
 
     /** Updates the character design for Player. */
     public void setCharacterDesign(String classId, String genderId) {
+        face = art.FaceArt.DEFAULT;
         hairStyle = -1;
         hairColor = -1;
         playerClass = CharacterClass.fromId(classId).id;
@@ -858,6 +880,7 @@ public class Player extends Entity {
                         bodyLook.skin,
                         bodyLook.eye,
                         bodyLook.blush,
+                        face,
                         outfit);
         if (key.equals(builtBodyKey) && sprites.containsKey("idle_down")) return;
         java.util.Map<String, SpriteAnimation> generated;
@@ -867,6 +890,7 @@ public class Player extends Entity {
                 art.CharacterArt.Look look = new art.CharacterArt.Look();
                 look.skin = key.skin();
                 look.eye = key.eye();
+                look.face = key.face();
                 look.blush = key.blush();
                 look.weapon = key.weapon();
                 look.rangerBow = key.bow();
@@ -1363,7 +1387,7 @@ public class Player extends Entity {
         if (!isPredictedClient() && (merchantOpen || inDialogue || gp.quests.isBossIntro()))
             PriestCombat.tickDuringInteraction(this);
 
-        if (merchantOpen) {
+        if (merchantOpen || gp.quests.bounties.blocks(this)) {
             moving = false;
             attacking = false;
             ranger.cancelCast();
@@ -1828,29 +1852,7 @@ public class Player extends Entity {
 
     /** Resolves the melee attack bounds result used by Player. */
     public Rectangle meleeAttackBounds() {
-        int x = worldX + solidArea.x,
-                y = worldY + solidArea.y,
-                width = attackArea.width,
-                reach = attackArea.height;
-        return switch (direction) {
-            case "up" ->
-                    new Rectangle(x + solidArea.width / 2 - width / 2, y - reach + 2, width, reach);
-            case "down" ->
-                    new Rectangle(
-                            x + solidArea.width / 2 - width / 2,
-                            y + solidArea.height - 2,
-                            width,
-                            reach);
-            case "left" ->
-                    new Rectangle(
-                            x - reach + 2, y + solidArea.height / 2 - width / 2, reach, width);
-            default ->
-                    new Rectangle(
-                            x + solidArea.width - 2,
-                            y + solidArea.height / 2 - width / 2,
-                            reach,
-                            width);
-        };
+        return CombatHit.meleeBounds(this, direction);
     }
 
     /** Performs the damage monster operation for Player. */
@@ -1998,6 +2000,7 @@ public class Player extends Entity {
     /** Performs the assassin bleed tick operation for Player. */
     void assassinBleedTick(Monster target, int damage) {
         if (!canResolveWorldActions() || target.dying || !target.alive) return;
+        target.recordPlayerContribution(this, Math.min(target.HP, damage));
         target.HP = Math.max(0, target.HP - damage);
         target.hpBarOn = true;
         target.hpBarCounter = 0;
@@ -2011,10 +2014,11 @@ public class Player extends Entity {
     }
 
     /** Performs the finish monster operation for Player. */
-    private void finishMonster(Monster target) {
+    void finishMonster(Monster target) {
         if (target.HP > 0 || target.dying) return;
         target.dying = true;
         progression.defeated(this, target);
+        gp.quests.bounties.defeated(this, target);
         if (target instanceof monster.MON_Skeleton) progression.journal.event("kill:skeleton", 1);
         if (target instanceof monster.MON_CrownedSlime) {
             progression.milestones.add("boss:crowned");
@@ -2091,21 +2095,7 @@ public class Player extends Entity {
             boolean completedPair = cut == DaggerCut.SECOND && firstDaggerTargets.contains(target);
             if (!target.invincible || completedPair || followUp) {
                 gp.playSE(5);
-                int armor =
-                        Math.max(
-                                0,
-                                (int)
-                                                Math.ceil(
-                                                        target.defense
-                                                                * (1
-                                                                        - target
-                                                                                        .getStatusEffectValue(
-                                                                                                "exposed")
-                                                                                / 100.0))
-                                        - Math.max(
-                                                target.getStatusEffectValue("armorBreak"),
-                                                target.getStatusEffectValue(
-                                                        BerserkerCombat.SUNDERED)));
+                int armor = CombatHit.effectiveArmor(target);
                 int damage =
                         cut == null
                                 ? Math.max(1, attack + bonusDamage - armor)
@@ -2148,7 +2138,9 @@ public class Player extends Entity {
                 event.record(target);
                 event.log(this, target, damage, "accepted");
                 int eligibleDamage = Math.min(target.HP, damage);
+                lastCombatTick = gp.currentTick;
                 target.HP -= damage;
+                target.recordPlayerContribution(this, eligibleDamage);
                 int mastery =
                         event.masteryType >= 0
                                 ? event.masteryType
@@ -2234,7 +2226,9 @@ public class Player extends Entity {
         if (level >= 25) return;
         exp = (int) Math.min(Integer.MAX_VALUE, (long) exp + Math.max(0, amount));
         nextLevelExp = Progression.required(level);
+        int previousLevel = level;
         while (level < 25 && exp >= nextLevelExp) checkLevelUp();
+        if (level != previousLevel) gp.quests.bounties.levelChanged(this);
         if (level == 25) exp = 0;
     }
 
@@ -2366,6 +2360,7 @@ public class Player extends Entity {
             ticksSinceRageGain = 0;
         }
         sword.received(source, damage);
+        lastCombatTick = gp.currentTick;
         HP -= damage;
         flashing = true;
         flashCounter = 0;
@@ -2647,7 +2642,7 @@ public class Player extends Entity {
                 currentInput.ePressed = false;
                 if (!isDialogueFullyRevealed()) {
                     dialogueRevealCounter =
-                            dialogueText.length() * dialogueRevealSpeed; // snap to fully shown
+                            gp.ui.dialoguePageEnd(this) * dialogueRevealSpeed;
                 } else {
                     advanceOrCloseDialogue();
                 }
@@ -2665,6 +2660,15 @@ public class Player extends Entity {
             attackCanceled = true;
             if ("merchant".equals(npc.npcId)) {
                 gp.merchant.open(this);
+                return;
+            }
+            if(npc instanceof AuthoredNpc custom && gp.villageServices.openAuthored(this,custom,()->{
+                if(gp.npc[index]!=custom)return;
+                startDialogueSession(index);
+                custom.activeConversationCount++;
+            })){
+                currentInput.ePressed=false;
+                currentInput.leftClicked=false;
                 return;
             }
             startDialogueSession(index);
@@ -3200,6 +3204,9 @@ public class Player extends Entity {
 
     /** Starts the scripted dialogue for Player. */
     public void startScriptedDialogue(String tag, java.util.List<String> lines) {
+        authoredNode = null;
+        villageSpeaker = null;
+        villageSpeakerName = null;
         dialogueNpcIndex = -1;
         dialoguePage = 0;
         dialogueTag = tag;
@@ -3209,6 +3216,7 @@ public class Player extends Entity {
         attacking = false;
         attackBuffered = false;
         mageProjectileFired = false;
+        dialogueScreenPage = 0;
         dialogueText = currentDialogueLine();
         dialogueRevealCounter =
                 quest.QuestManager.INTRO_TAG.equals(tag)
@@ -3216,18 +3224,147 @@ public class Player extends Entity {
                         : 0;
     }
 
+    public void openVillageDialogue(VillageResident resident, String speaker, java.util.List<String> lines) {
+        if (inDialogue || lines.isEmpty()) return;
+        startScriptedDialogue("", lines);
+        villageSpeaker = resident;
+        villageSpeakerName = speaker;
+    }
+
+    public boolean talkingTo(VillageResident resident) { return inDialogue && villageSpeaker == resident; }
+
+    public String villageDialogueSpeaker() { return villageSpeakerName; }
+
+    public void closeVillageDialogue() {
+        if (villageSpeakerName != null) closeDialogue();
+    }
+
     /** Starts the dialogue session for Player. */
+    public boolean awaitingDialogueChoice(){
+        if(authoredNode!=null)return !authoredNode.choices().isEmpty();
+        if(!dialogueTag.equals("custom_choice") || dialogueNpcIndex<0
+                || !(gp.npc[dialogueNpcIndex] instanceof AuthoredNpc npc))return false;
+        for(int i=1;i<=3;i++)if(!npc.profile.getProperty("choice"+i,"").isBlank())return true;
+        return false;
+    }
+
+    public boolean chooseAuthoredReply(int number){
+        if(inDialogue && (authoredNode!=null || dialogueTag.equals("custom_choice"))){
+            if(gp.ui.dialogueHasNextPage(this))return true;
+            if(!isDialogueFullyRevealed()){
+                dialogueRevealCounter=gp.ui.dialoguePageEnd(this)*dialogueRevealSpeed;
+                return true;
+            }
+        }
+        if(inDialogue && authoredNode!=null){
+            if(number>0 && number<=authoredNode.choices().size()
+                    && dialogueNpcIndex>=0 && gp.npc[dialogueNpcIndex] instanceof AuthoredNpc npc)
+                enterAuthoredNode(npc,authoredNode.choices().get(number-1).target());
+            return true;
+        }
+        if(!inDialogue || dialogueNpcIndex<0 || !(gp.npc[dialogueNpcIndex] instanceof AuthoredNpc npc)
+                || !dialogueTag.equals("custom_choice"))return false;
+        String answer=npc.profile.getProperty("reply"+number,"");
+        if(!answer.isBlank() && !npc.profile.getProperty("choice"+number,"").isBlank()){
+            sessionDialogue=java.util.List.of(answer);
+            dialogueScreenPage = 0;
+            dialogueText=answer;dialoguePage=0;dialogueRevealCounter=0;dialogueTag="";
+        }
+        return true;
+    }
+
+    public java.util.Map<String,String> dialogueOpenings() {
+        return new java.util.LinkedHashMap<>(lastAuthoredConversations);
+    }
+
+    public void restoreDialogueOpenings(java.util.Map<String,String> openings) {
+        lastAuthoredConversations.clear();
+        if(openings!=null)lastAuthoredConversations.putAll(openings);
+    }
+
+    public String[] dialogueQuestIds(boolean completed){
+        return (completed?completedDialogueQuests:offeredDialogueQuests).toArray(String[]::new);
+    }
+
+    public void restoreDialogueQuests(String[] offered,String[] completed){
+        if(offered!=null)java.util.Collections.addAll(offeredDialogueQuests,offered);
+        if(completed!=null)java.util.Collections.addAll(completedDialogueQuests,completed);
+    }
+
+    private void enterAuthoredNode(AuthoredNpc npc,String id){
+        var node=npc.conversation.nodes().get(id);
+        var visited=new java.util.HashSet<String>();
+        while(node.action()==authoring.CharacterDialogue.Action.TURN_IN && !turnInDialogueQuest(node)){
+            if(!visited.add(node.id())){
+                authoredNode=null;
+                sessionDialogue=java.util.List.of("This quest cannot be turned in right now.");
+                dialogueScreenPage = 0;
+                dialogueText=currentDialogueLine();
+                dialogueRevealCounter=0;
+                return;
+            }
+            node=npc.conversation.nodes().get(node.unavailable());
+        }
+        if(node.action()==authoring.CharacterDialogue.Action.OFFER && canResolveWorldActions()
+                && !completedDialogueQuests.contains(node.quest()))offeredDialogueQuests.add(node.quest());
+        authoredNode=node;
+        String speaker=node.speaker();
+        if(speaker.equals("@player"))villageSpeakerName=playerName.isBlank()?"Player":playerName;
+        else if(speaker.startsWith("@")){
+            String profileId=speaker.substring(1);
+            var cast=java.util.Arrays.stream(gp.npc).filter(other->other instanceof AuthoredNpc
+                    && ("custom_"+profileId).equals(other.npcId)).findFirst();
+            villageSpeakerName=cast.map(other->other.name).orElse(profileId);
+        }else villageSpeakerName=speaker.isBlank()?npc.name:speaker;
+        var text=new StringBuilder(node.text());
+        for(int i=0;i<node.choices().size();i++)text.append("\n").append(i+1).append(". ").append(node.choices().get(i).text());
+        sessionDialogue=java.util.List.of(text.toString());
+        dialoguePage=0;
+        dialogueScreenPage = 0;
+        dialogueText=currentDialogueLine();
+        dialogueRevealCounter=0;
+    }
+
+    private boolean turnInDialogueQuest(authoring.CharacterDialogue.Node node){
+        if(!canResolveWorldActions() || !offeredDialogueQuests.contains(node.quest())
+                || completedDialogueQuests.contains(node.quest()))return false;
+        try{
+            var cost=java.util.Map.of(ItemType.valueOf(node.item()),node.amount());
+            java.util.Map<ItemType,Integer> reward=node.reward().isEmpty()?java.util.Map.of()
+                    :java.util.Map.of(ItemType.valueOf(node.reward()),node.rewardAmount());
+            if(!crafting.InventoryTransaction.commit(gp,this,cost,reward))return false;
+        }catch(IllegalArgumentException e){
+            main.Log.warn("Invalid authored quest item in "+node.quest());
+            return false;
+        }
+        offeredDialogueQuests.remove(node.quest());
+        completedDialogueQuests.add(node.quest());
+        return true;
+    }
+
     private void startDialogueSession(int npcIndex) {
         dialogueNpcIndex = npcIndex;
         dialoguePage = 0;
         dialogueTag = "";
         inDialogue = true;
         Entity npc = gp.npc[npcIndex];
+        if(npc instanceof AuthoredNpc custom){
+            if(custom.conversation!=null){
+                String key=custom.conversationKey();
+                String opening=custom.conversationStart(lastAuthoredConversations.get(key));
+                if(custom.conversation.conversationStarts().size()>1)lastAuthoredConversations.put(key,opening);
+                enterAuthoredNode(custom,opening);
+                return;
+            }
+            dialogueTag="custom_choice";
+            villageSpeakerName=npc.name;
+        }
         sessionDialogue =
                 java.util.List.copyOf(
                         npc.npcId.equals("oldman")
                                 ? gp.quests.oldManDialogue(npc.dialogueLines)
                                 : npc.dialogueLines);
+        dialogueScreenPage = 0;
         dialogueText = currentDialogueLine();
         dialogueRevealCounter = 0;
     }
@@ -3254,6 +3391,19 @@ public class Player extends Entity {
 
     /** Performs the advance or close dialogue operation for Player. */
     public void advanceOrCloseDialogue() {
+        if(gp.ui.dialogueHasNextPage(this)){
+            int end=gp.ui.dialoguePageEnd(this);
+            dialogueScreenPage++;
+            dialogueRevealCounter=end*dialogueRevealSpeed;
+            return;
+        }
+        if(awaitingDialogueChoice())return;
+        if(authoredNode!=null && dialogueNpcIndex>=0 && gp.npc[dialogueNpcIndex] instanceof AuthoredNpc npc){
+            if(!authoredNode.next().isEmpty()){
+                enterAuthoredNode(npc,authoredNode.next());
+                return;
+            }
+        }
         if (isLastDialogueLine()) {
             int npcIdx = dialogueNpcIndex;
             String finishedTag = dialogueTag;
@@ -3268,6 +3418,7 @@ public class Player extends Entity {
             }
         } else {
             dialoguePage++;
+            dialogueScreenPage = 0;
             dialogueText = currentDialogueLine();
             dialogueRevealCounter =
                     quest.QuestManager.INTRO_TAG.equals(dialogueTag)
@@ -3279,17 +3430,22 @@ public class Player extends Entity {
     /** Performs the close dialogue operation for Player. */
     private void closeDialogue() {
         inDialogue = false;
+        dialogueScreenPage = 0;
         dialogueText = "";
         dialogueTag = "";
         dialogueNpcIndex = -1;
         dialoguePage = 0;
         sessionDialogue = java.util.List.of();
+        authoredNode = null;
+        villageSpeaker = null;
+        villageSpeakerName = null;
     }
 
     /** Resets the for scene transition for Player. */
     public void resetForSceneTransition() {
         priest.reset();
         paladin.reset();
+        lastCombatTick = -1000;
         resetForInteraction();
     }
 
@@ -3493,21 +3649,23 @@ public class Player extends Entity {
     /** Updates the dialogue reveal for Player. */
     public void updateDialogueReveal() {
         if (!inDialogue) return;
-        if (dialogueRevealCounter < dialogueText.length() * dialogueRevealSpeed) {
+        if (dialogueRevealCounter < gp.ui.dialoguePageEnd(this) * dialogueRevealSpeed) {
             dialogueRevealCounter++;
         }
     }
 
     /** Returns the revealed dialogue text for Player. */
     public String getRevealedDialogueText() {
-        int visibleChars =
-                Math.min(dialogueText.length(), dialogueRevealCounter / dialogueRevealSpeed);
-        return dialogueText.substring(0, visibleChars);
+        return dialogueText.substring(0,dialogueVisibleCharacters());
     }
+
+    public int dialogueScreenPage(){return Math.min(dialogueScreenPage,gp.ui.dialoguePageCount(this)-1);}
+
+    public int dialogueVisibleCharacters(){return Math.min(dialogueText.length(),dialogueRevealCounter/dialogueRevealSpeed);}
 
     /** Reports whether dialogue fully revealed for Player. */
     public boolean isDialogueFullyRevealed() {
-        return dialogueRevealCounter >= dialogueText.length() * dialogueRevealSpeed;
+        return dialogueRevealCounter >= gp.ui.dialoguePageEnd(this) * dialogueRevealSpeed;
     }
 
     /** Draws the name label for Player. */

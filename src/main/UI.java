@@ -128,6 +128,16 @@ public class UI {
 
     /** Advances this component for one simulation tick. */
     public void update(int mouseX, int mouseY, boolean clicked) {
+        if (gp.gameState == gp.playState && gp.quests.bounties.open()) {
+            gp.quests.bounties.update(mouseX, mouseY, clicked);
+            gp.mouseH.leftClicked = false;
+            return;
+        }
+        if (gp.gameState == gp.playState && gp.villageServices.open()) {
+            gp.villageServices.update(mouseX, mouseY, clicked);
+            gp.mouseH.leftClicked = false;
+            return;
+        }
         if (gp.gameState == gp.playState && game.update(mouseX, mouseY, clicked)) return;
         if (gp.gameState == gp.characterState) {
             int step = gp.keyH.characterCreationStep;
@@ -283,14 +293,16 @@ public class UI {
                 gp.slimeSpawner.drawDebug(g2);
                 gp.slimeSpawner.drawSkeletonDebug(g2);
                 gp.performance.draw(gp, g2);
-                if (local != null && local.merchantOpen) gp.merchant.draw(g2);
+                gp.quests.bounties.draw(g2, jetbrainsMono);
+                gp.villageServices.drawBooking(g2, jetbrainsMono);
+                if (gp.villageServices.open()) gp.villageServices.draw(g2, jetbrainsMono);
+                else if (local != null && local.merchantOpen) gp.merchant.draw(g2);
 
                 if (local != null && local.isDead) {
                     drawDeathScreen();
                 }
                 if (local != null && local.inDialogue) {
-                    drawPersonalDialogue(
-                            local.getRevealedDialogueText(), local.isDialogueFullyRevealed());
+                    drawPersonalDialogue(local);
                 }
             }
 
@@ -625,39 +637,94 @@ public class UI {
     }
 
     /** Draws the personal dialogue for UI. */
-    private void drawPersonalDialogue(String text, boolean showArrow) {
-        int x = gp.tileSize * 2;
-        int y = gp.tileSize / 2;
-        int width = gp.screenWidth - (gp.tileSize * 4);
-        int height = gp.tileSize * 5;
+    private record DialogueLine(int start, int end) {}
 
-        drawSubWindow(x, y, width, height);
+    private String layoutText;
+    private int layoutWidth, layoutHeight;
+    private java.util.List<DialogueLine> dialogueLines = java.util.List.of();
 
-        g2.setFont(jetbrainsMono.deriveFont(Font.PLAIN, 20F));
-        int textX = x + gp.tileSize;
-        int textY = y + gp.tileSize;
-
-        for (String line : text.split("\n")) {
-            g2.drawString(line, textX, textY);
-            textY += 40;
-        }
-
-        if (showArrow) {
-            drawContinueArrow(x + width - 50, y + height - 40);
-        }
+    private Font dialogueFont() {
+        return jetbrainsMono == null ? new Font(Font.MONOSPACED, Font.PLAIN, 18) : jetbrainsMono.deriveFont(18f);
     }
 
-    /** Draws the continue arrow for UI. */
-    private void drawContinueArrow(int baseX, int baseY) {
-        double bounce = Math.abs(Math.sin(System.currentTimeMillis() / 200.0)) * 6;
-        int ax = baseX;
-        int ay = (int) (baseY + bounce);
+    private int dialogueInset() { return Math.min(gp.tileSize, Math.max(12,gp.screenWidth/16)); }
+    private int dialogueWidth() { return Math.max(1,gp.screenWidth-2*dialogueInset()); }
+    private int dialogueRowHeight() { return gp.getFontMetrics(dialogueFont()).getHeight()+6; }
+    private int dialogueRows() { return Math.max(1,(gp.screenHeight/2-82)/dialogueRowHeight()); }
 
-        int[] xs = {ax, ax + 14, ax + 7};
-        int[] ys = {ay, ay, ay + 10};
+    private java.util.List<DialogueLine> dialogueLayout(String text) {
+        int width=Math.max(1,dialogueWidth()-2*dialogueInset());
+        if(text.equals(layoutText) && width==layoutWidth && gp.screenHeight==layoutHeight)return dialogueLines;
+        var lines=new ArrayList<DialogueLine>();
+        int offset=0;
+        var context=gp.getFontMetrics(dialogueFont()).getFontRenderContext();
+        for(String paragraph:text.split("\\n",-1)){
+            if(paragraph.isEmpty())lines.add(new DialogueLine(offset,offset));
+            else{
+                var attributed=new java.text.AttributedString(paragraph);
+                attributed.addAttribute(java.awt.font.TextAttribute.FONT,dialogueFont());
+                var measure=new java.awt.font.LineBreakMeasurer(attributed.getIterator(),context);
+                while(measure.getPosition()<paragraph.length()){
+                    int start=measure.getPosition();
+                    measure.nextLayout(width);
+                    lines.add(new DialogueLine(offset+start,offset+measure.getPosition()));
+                }
+            }
+            offset+=paragraph.length()+1;
+        }
+        layoutText=text;
+        layoutWidth=width;
+        layoutHeight=gp.screenHeight;
+        dialogueLines=lines;
+        return lines;
+    }
 
-        g2.setColor(Color.white);
-        g2.fillPolygon(xs, ys, 3);
+    public int dialoguePageEnd(Player player) {
+        var lines=dialogueLayout(player.dialogueText);
+        int last=Math.min(lines.size(),(player.dialogueScreenPage()+1)*dialogueRows())-1;
+        return lines.get(Math.max(0,last)).end();
+    }
+
+    public boolean dialogueHasNextPage(Player player) {
+        return (player.dialogueScreenPage()+1)*dialogueRows()<dialogueLayout(player.dialogueText).size();
+    }
+
+    public int dialoguePageCount(Player player) {
+        return (dialogueLayout(player.dialogueText).size()+dialogueRows()-1)/dialogueRows();
+    }
+
+    private void drawPersonalDialogue(Player player) {
+        int inset=dialogueInset(),width=dialogueWidth();
+        int lineHeight=dialogueRowHeight();
+        var lines=dialogueLayout(player.dialogueText);
+        int first=Math.min(lines.size()-1,player.dialogueScreenPage()*dialogueRows());
+        int end=Math.min(lines.size(),first+dialogueRows());
+        String speaker=player.villageDialogueSpeaker();
+        int x=inset,y=Math.min(24,inset),height=64+(end-first+(speaker==null?0:1))*lineHeight;
+        drawSubWindow(x,y,width,height);
+        g2.setFont(dialogueFont());
+        int textX=x+inset,textY=y+32;
+        if(speaker!=null){
+            g2.setColor(new Color(208,225,173));
+            g2.drawString(speaker,textX,textY);
+            textY+=lineHeight;
+        }
+        int visible=player.dialogueVisibleCharacters();
+        g2.setColor(Color.WHITE);
+        for(int i=first;i<end;i++){
+            var line=lines.get(i);
+            if(visible<line.start())break;
+            g2.drawString(player.dialogueText.substring(line.start(),Math.min(visible,line.end())),textX,textY);
+            textY+=lineHeight;
+        }
+        String hint=!player.isDialogueFullyRevealed()?"F · Show text"
+                : dialogueHasNextPage(player)?"F · Next page"
+                : player.awaitingDialogueChoice()?"1–3 · Choose a reply":"F · Continue";
+        int pages=dialoguePageCount(player);
+        if(pages>1)hint+="   "+(player.dialogueScreenPage()+1)+"/"+pages;
+        g2.setFont(dialogueFont().deriveFont(12f));
+        g2.setColor(new Color(208,225,173));
+        g2.drawString(hint+"   Esc · Close",textX,y+height-16);
     }
 
     /** Draws the sub window for UI. */
@@ -1031,7 +1098,7 @@ public class UI {
                         classIndex,
                         genderIndex,
                         customization.style,
-                        customization.color);
+                        customization.color, customization.face());
                 characterSlots.creationSlot = -1;
                 creationError = null;
                 startSelectedCharacter();
@@ -1045,6 +1112,9 @@ public class UI {
         local.playerName = pendingCharacterName;
         local.setCharacterDesign("warrior", genderIndex == 1 ? "female" : "male");
 
+        local.face = customization.face();
+        local.hairStyle = customization.style;
+        local.hairColor = customization.color;
         local.setDefaultValues();
         if (local.usesMana()) {
             local.getMagePlayerImage();

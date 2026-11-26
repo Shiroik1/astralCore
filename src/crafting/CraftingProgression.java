@@ -6,6 +6,19 @@ import java.util.*;
 public final class CraftingProgression {
     public int level = 1, xp;
     public final Set<String> claimed = new HashSet<>();
+    public final Set<String> learned = new HashSet<>();
+
+    public boolean knows(String recipe) {
+        return learned.contains(recipe) || claimed.contains(recipe);
+    }
+
+    public void restoreLearned(String[] ids) {
+        learned.clear();
+        if (ids != null)
+            for (String id : ids)
+                if (RecipeRegistry.RECIPES.stream().anyMatch(recipe -> recipe.id().equals(id)))
+                    learned.add(id);
+    }
 
     /** Resolves the next result used by CraftingProgression. */
     public int next() {

@@ -36,7 +36,7 @@ public class CollisionChecker {
                     case "right" -> gp.tileM.blocksMovement(right, top, right + distance, bottom);
                     default -> false;
                 };
-        if (world.TerrainHeightResolver.active(gp)) {
+        if (gp.tileM.physicalHeights()!=null && (gp.quests==null || !gp.quests.inDungeon())) {
             int dx =
                     entity.direction.equals("left")
                             ? -distance

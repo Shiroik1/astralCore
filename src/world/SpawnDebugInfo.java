@@ -19,6 +19,7 @@ public final class SpawnDebugInfo {
         CLIFF_COLLISION,
         WATER,
         PROTECTED_AREA,
+        VILLAGE_PROTECTION,
         BOSS_ARENA,
         BUILDING,
         SOLID_OBJECT,

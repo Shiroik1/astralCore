@@ -90,6 +90,7 @@ public final class CharacterState {
         for (int i = 0; i < effects; i++)
             if (s.effectTypes[i] == null || s.effectDurations[i] < 0)
                 throw new IllegalArgumentException("Invalid status effect");
+        if (!s.face().valid()) throw new IllegalArgumentException("Invalid face appearance");
         if (!(s.hairStyle == -1 && s.hairColor == -1)
                 && !(art.Hairstyles.valid(s.hairStyle) && art.Hairstyles.validColor(s.hairColor)))
             throw new IllegalArgumentException("Invalid hair appearance");
@@ -107,17 +108,25 @@ public final class CharacterState {
         p.setItems();
         p.currentWeapon = ItemRegistry.create(s.weaponType, g);
         p.currentShield = ItemRegistry.create(s.shieldType, g);
+        service.ServiceCatalog.restoreRank(p.currentWeapon, s.weaponEnhancement);
+        service.ServiceCatalog.restoreRank(p.currentShield, s.shieldEnhancement);
+        p.face = s.face();
         p.hairStyle = s.hairStyle;
         p.hairColor = s.hairColor;
         p.rightHandItem = p.currentWeapon;
-        for (int i = 0; i < 7; i++) p.apparelSlots[i] = ItemRegistry.create(s.apparelTypes[i], g);
+        for (int i = 0; i < 7; i++) {
+            p.apparelSlots[i] = ItemRegistry.create(s.apparelTypes[i], g);
+            service.ServiceCatalog.restoreRank(p.apparelSlots[i], rankAt(s.apparelEnhancements, i));
+        }
         for (int i = 0; i < 20; i++) {
             p.inventorySlots[i] = ItemRegistry.create(s.inventoryTypes[i], g);
             if (p.inventorySlots[i] != null)
                 p.inventorySlots[i].stackCount = s.inventoryStackCounts[i];
+            service.ServiceCatalog.restoreRank(p.inventorySlots[i], rankAt(s.inventoryEnhancements, i));
         }
         p.hotbar.restore(p, s.hotbarTypes, s.selectedHotbar);
         p.craftingProgress.restore(s.craftingLevel, s.craftingXP, s.craftingBonuses);
+        p.craftingProgress.restoreLearned(s.learnedRecipes);
         p.meleeMasteryXP = s.meleeMasteryXP;
         p.magicMasteryXP = s.magicMasteryXP;
         p.bowMasteryXP = s.bowMasteryXP;
@@ -176,11 +185,16 @@ public final class CharacterState {
         p.shopChangedInputTick = 0;
     }
 
+    public static int rankAt(int[] ranks, int index) {
+        return ranks == null || index >= ranks.length ? 0 : ranks[index];
+    }
+
     /** Resolves the item result used by CharacterState. */
     public static ObjectState item(Entity e) {
         ObjectState s = new ObjectState();
         s.type = ItemRegistry.typeFor(e);
         s.stackCount = e.stackCount;
+        s.enhancementRank = e.enhancementRank;
         s.worldX = e.worldX;
         s.worldY = e.worldY;
         s.groundLoot = e.groundLoot;
@@ -196,6 +210,7 @@ public final class CharacterState {
         Entity e = ItemRegistry.create(s.type, g);
         if (e == null) throw new IllegalArgumentException("Unknown saved item");
         e.stackCount = s.stackCount;
+        service.ServiceCatalog.restoreRank(e, s.enhancementRank);
         e.worldX = s.worldX;
         e.worldY = s.worldY;
         world.GroundLoot.restore(e, s);

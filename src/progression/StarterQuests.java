@@ -109,7 +109,7 @@ public final class StarterQuests {
                 p.gp.ui.addMessage("Quest started: " + d.title());
             } else if (ready(d)) {
                 e.claimed = true;
-                p.coin += d.coins();
+                p.receiveCoins(d.coins());
                 p.grantExperience(d.xp());
                 p.gp.ui.addMessage(
                         "Completed: "

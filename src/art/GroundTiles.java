@@ -78,13 +78,27 @@ public class GroundTiles {
     /** Draws the cell for GroundTiles. */
     public void drawCell(Graphics2D g, World w, int col, int row, int px, int py) {
         Terrain t = w.terrain(col, row);
-        if (t == Terrain.LEDGE || t == Terrain.STEPS) {
+        if (t.ledge() || t == Terrain.STEPS) {
             draw(g, textures.tile("grass", Math.max(0, w.level(col, row) - 1)), px, py);
             if (t == Terrain.STEPS) {
                 draw(g, textures.tile("steps", w.level(col, row)), px, py);
             } else {
                 int connections = ledgeConnections(w, col, row);
-                draw(g, textures.tile("ledge", w.level(col, row) * 4 + connections), px, py);
+                var tile=textures.tile("ledge", w.level(col, row) * 4 + connections);
+                if(t==Terrain.LEDGE)draw(g,tile,px,py);
+                else {
+                    // Rotate about the tile bounds so each end meets the next cell exactly.
+                    var oriented=(Graphics2D)g.create();
+                    if(t==Terrain.LEDGE_WEST){
+                        oriented.translate(px+size,py);
+                        oriented.rotate(Math.PI/2);
+                    }else{
+                        oriented.translate(px,py+size);
+                        oriented.rotate(-Math.PI/2);
+                    }
+                    draw(oriented,tile,0,0);
+                    oriented.dispose();
+                }
             }
             return;
         }
@@ -267,7 +281,7 @@ public class GroundTiles {
     }
 
     /** Resolves the mask result used by GroundTiles. */
-    private static int mask(BiPredicate<Integer, Integer> same, int col, int row) {
+    public static int mask(BiPredicate<Integer, Integer> same, int col, int row) {
         int m = 0;
         if (same.test(col, row - 1)) m |= UP;
         if (same.test(col + 1, row)) m |= RIGHT;
@@ -297,14 +311,34 @@ public class GroundTiles {
 
     /** Evaluates the ledge like condition for GroundTiles. */
     private static boolean ledgeLike(Terrain terrain) {
-        return terrain == Terrain.LEDGE || terrain == Terrain.STEPS;
+        return terrain.ledge() || terrain == Terrain.STEPS;
     }
 
     /** Resolves the ledge connections result used by GroundTiles. */
     public static int ledgeConnections(World w, int col, int row) {
+        Terrain t=w.terrain(col,row);
+        if(t==Terrain.LEDGE_EAST || t==Terrain.LEDGE_WEST){
+            int step=t==Terrain.LEDGE_WEST?1:-1;
+            int mask=ledgeLike(w.terrain(col,row-step))?LEDGE_LEFT:0;
+            return ledgeLike(w.terrain(col,row+step))?mask|LEDGE_RIGHT:mask;
+        }
         int connections = ledgeLike(w.terrain(col - 1, row)) ? LEDGE_LEFT : 0;
         if (ledgeLike(w.terrain(col + 1, row))) connections |= LEDGE_RIGHT;
         return connections;
+    }
+
+    /** Inclusive body bounds in cell coordinates, transformed into the atlas orientation. */
+    public static boolean blocksLedge(World world,int col,int row,int size,int left,int top,int right,int bottom){
+        int start=left,end=right,face=bottom;
+        switch(world.terrain(col,row)){
+            case LEDGE_WEST -> {start=top;end=bottom;face=size-1-left;}
+            case LEDGE_EAST -> {start=size-1-bottom;end=size-1-top;face=right;}
+            default -> {}
+        }
+        if(face>=size/2)return true;
+        int inset=size*GRASS_INSET/ART_TILE_SIZE;
+        int joins=ledgeConnections(world,col,row);
+        return start<inset && (joins&LEDGE_LEFT)==0 || end>=size-inset && (joins&LEDGE_RIGHT)==0;
     }
 
     /** Evaluates the joins raised condition for GroundTiles. */

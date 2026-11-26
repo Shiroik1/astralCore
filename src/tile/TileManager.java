@@ -49,7 +49,7 @@ public class TileManager implements GroundTiles.World {
                     });
     private final Map<Long, java.util.concurrent.Future<Visual>> pending = new HashMap<>();
 
-    private record Edge(int col, int row, BufferedImage image) {}
+    private record Edge(int col, int row, int height, BufferedImage image, art.TerrainStair stair) {}
 
     private record Visual(BufferedImage ground, List<Edge> edges, long nanos) {}
 
@@ -57,6 +57,7 @@ public class TileManager implements GroundTiles.World {
             Terrain[][] terrain,
             int[][] levels,
             world.generation.GeneratedWorld plan,
+            world.generation.HeightMap elevations,
             int width,
             int height)
             implements GroundTiles.World {
@@ -83,7 +84,7 @@ public class TileManager implements GroundTiles.World {
     /** Captures the current state in the representation used for persistence or replication. */
     private Snapshot snapshot() {
         return new Snapshot(
-                terrainGrid, levelGrid, gp.generatedWorld, gp.maxWorldCol, gp.maxWorldRow);
+                terrainGrid, levelGrid, gp.generatedWorld, physicalHeights(), gp.maxWorldCol, gp.maxWorldRow);
     }
 
     /** Resolves the cached chunks result used by TileManager. */
@@ -136,6 +137,8 @@ public class TileManager implements GroundTiles.World {
 
     /** Applies the generated for TileManager. */
     public void applyGenerated(world.generation.GeneratedWorld world) {
+        town=null;
+        townHeights=null;
         gp.maxWorldCol = world.config.width();
         gp.maxWorldRow = world.config.height();
         terrainGrid = new Terrain[gp.maxWorldCol][gp.maxWorldRow];
@@ -166,7 +169,28 @@ public class TileManager implements GroundTiles.World {
     }
 
     /** Loads the map for TileManager. */
+    public java.util.Properties town;
+    private world.generation.HeightMap townHeights;
+
+    public world.generation.HeightMap physicalHeights(){
+        return gp.generatedWorld == null ? townHeights : gp.generatedWorld.heights();
+    }
+    public String townId=System.getProperty("astral.town","");
     private void loadMap() throws IOException {
+        town=null;
+        townHeights=null;
+        if(!townId.isEmpty()){
+            town=authoring.TownFiles.read(authoring.TownFiles.path(main.AppPaths.mapFile("maps").toPath(),"towns",townId));
+            int size=authoring.TownFiles.SIZE;
+            gp.maxWorldCol=gp.maxWorldRow=size;
+            townHeights=world.generation.HeightMap.authored(town,size);
+            terrainGrid=new Terrain[size][size];levelGrid=new int[size][size];
+            for(int y=0;y<size;y++)for(int x=0;x<size;x++)
+                {terrainGrid[x][y]=Terrain.valueOf(town.getProperty("tile."+x+"."+y,"GRASS"));
+                levelGrid[x][y]=authoring.TownFiles.cliff(terrainGrid[x][y])?1:0;
+            }
+            return;
+        }
         if (!main.AppPaths.mapFile(TERRAIN_PATH).isFile()
                 && getClass().getResource("/maps/terrain.txt") == null) {
             Log.warn("[MAP] no terrain.txt found, generating the starter town");
@@ -204,6 +228,8 @@ public class TileManager implements GroundTiles.World {
             case 'T' -> Terrain.TERRACE;
             case 'R' -> Terrain.RIM;
             case '^' -> Terrain.LEDGE;
+            case '<' -> Terrain.LEDGE_WEST;
+            case '>' -> Terrain.LEDGE_EAST;
             case '+' -> Terrain.STEPS;
             default -> Terrain.GRASS;
         };
@@ -258,9 +284,9 @@ public class TileManager implements GroundTiles.World {
      * convention.
      */
     public int buildingElevation(int col, int row) {
-        if (world.TerrainHeightResolver.active(gp)) return gp.generatedWorld.heights().at(col, row);
+        if (physicalHeights()!=null) return physicalHeights().at(col,row);
         return switch (terrain(col, row)) {
-            case TERRACE, RIM, LEDGE, STEPS -> level(col, row);
+            case TERRACE, RIM, LEDGE, LEDGE_WEST, LEDGE_EAST, STEPS -> level(col, row);
             default -> 0;
         };
     }
@@ -278,7 +304,7 @@ public class TileManager implements GroundTiles.World {
         if (world.TerrainHeightResolver.active(gp)
                 && !gp.generatedWorld.heights().playable(col, row)) return true;
         return switch (terrainGrid[col][row]) {
-            case DEEP, WATER, RIM, LEDGE -> true;
+            case DEEP, WATER, RIM, LEDGE, LEDGE_WEST, LEDGE_EAST -> true;
             default -> false;
         };
     }
@@ -299,9 +325,9 @@ public class TileManager implements GroundTiles.World {
             return InnInterior.blocksMovement(gp, left, top, right, bottom);
         }
         if (!dungeon
-                && world.TerrainHeightResolver.active(gp)
+                && physicalHeights()!=null
                 && world.ElevationCollisionHandler.blocks(
-                        gp.generatedWorld.heights(), ts, left, top, right, bottom)) return true;
+                        physicalHeights(), ts, left, top, right, bottom)) return true;
         int inset = ts * GroundTiles.GRASS_INSET / GroundTiles.ART_TILE_SIZE;
         for (int row = Math.floorDiv(top, ts); row <= Math.floorDiv(bottom, ts); row++) {
             for (int col = Math.floorDiv(left, ts); col <= Math.floorDiv(right, ts); col++) {
@@ -311,13 +337,8 @@ public class TileManager implements GroundTiles.World {
 
                 int x = col * ts;
                 int y = row * ts;
-                if (terrainGrid[col][row] == Terrain.LEDGE) {
-                    // The grassy upper half is walkable. The face and exposed ends stop movement.
-                    if (bottom >= y + ts / 2) return true;
-                    int joins = GroundTiles.ledgeConnections(this, col, row);
-                    if (left < x + inset && (joins & GroundTiles.LEDGE_LEFT) == 0
-                            || right >= x + ts - inset && (joins & GroundTiles.LEDGE_RIGHT) == 0)
-                        return true;
+                if (terrainGrid[col][row].ledge()) {
+                    if(GroundTiles.blocksLedge(this,col,row,ts,left-x,top-y,right-x,bottom-y))return true;
                 } else if (terrainGrid[col][row] == Terrain.RIM) {
                     int level = levelGrid[col][row];
                     if (left < x + inset && !GroundTiles.joinsRaised(this, col - 1, row, level)
@@ -356,16 +377,26 @@ public class TileManager implements GroundTiles.World {
         BufferedImage image = bakeChunk(cx, cy, view);
         List<Edge> edges = new ArrayList<>();
         var w = view.plan;
-        if (w != null && w.heights() != null)
-            for (int y = cy * CHUNK; y < Math.min(view.height, (cy + 1) * CHUNK); y++)
-                for (int x = cx * CHUNK; x < Math.min(view.width, (cx + 1) * CHUNK); x++)
-                    if (world.generation.CliffTileResolver.edge(w.heights(), x, y))
-                        edges.add(
-                                new Edge(
-                                        x,
-                                        y,
-                                        world.CliffLayer.bakeImage(
-                                                w, ground, view, x, y, gp.tileSize)));
+        if (view.elevations != null) {
+            int size=gp.tileSize;
+            for (int y = cy * CHUNK; y < Math.min(view.height, (cy + 1) * CHUNK); y++) {
+                for (int x = cx * CHUNK; x < Math.min(view.width, (cx + 1) * CHUNK); x++) {
+                    int height=view.elevations.at(x,y);
+                    if (world.generation.CliffTileResolver.edge(view.elevations, x, y))
+                        edges.add(new Edge(x,y,height,world.CliffLayer.bakeImage(
+                                view.elevations,w,ground,view,x,y,size),null));
+                    var stair=view.elevations.stair(x,y);
+                    if(stair==null)continue;
+                    // An opaque stair tread covers the cliff face at the opening.
+                    int padding=size/2+size/8;
+                    var sprite=new BufferedImage(size,size+padding,BufferedImage.TYPE_INT_ARGB);
+                    var g=sprite.createGraphics();
+                    stair.draw(g,0,padding,size,0,true);
+                    g.dispose();
+                    edges.add(new Edge(x,y,height,sprite,stair));
+                }
+            }
+        }
         return new Visual(image, edges, System.nanoTime() - at);
     }
 
@@ -375,7 +406,8 @@ public class TileManager implements GroundTiles.World {
         chunks.put(key, visual.ground);
         List<world.CliffLayer> layers = new ArrayList<>();
         for (Edge edge : visual.edges)
-            layers.add(new world.CliffLayer(gp, gp.generatedWorld, edge.col, edge.row, edge.image));
+            layers.add(edge.stair==null?new world.CliffLayer(gp,edge.height,edge.col,edge.row,edge.image)
+                    :world.CliffLayer.stairs(gp,edge.height,edge.col,edge.row,edge.image,edge.stair));
         cliffs.put(key, layers);
         if (gp.performance != null)
             gp.performance.end(
@@ -513,30 +545,22 @@ public class TileManager implements GroundTiles.World {
                 ground.drawCell(g, view, cx * CHUNK + c, cy * CHUNK + r, c * ts, r * ts);
             }
         }
-        if (view.plan != null && view.plan.heights() != null) {
+        if (view.elevations != null) {
             var w = view.plan;
-            int max = w.elevationConfig.maxHeight();
+            int max = w==null ? authoring.TownFiles.MAX_ELEVATION : w.elevationConfig.maxHeight();
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             int left = Math.max(0, cx * CHUNK - 1),
                     right = Math.min(view.width - 1, cx * CHUNK + tilesW);
             int top = Math.max(0, cy * CHUNK - 1),
                     bottom = Math.min(view.height - 1, cy * CHUNK + tilesH + (max + 1) / 2 + 1);
-            if (w.generatorVersion >= 10) {
+            if (w==null || w.generatorVersion >= 10) {
                 for (int row = top; row <= bottom; row++)
                     for (int col = left; col <= right; col++)
-                        if (w.heights().at(col, row) > 0
-                                && !world.generation.CliffTileResolver.edge(w.heights(), col, row))
-                            world.generation.CliffTileResolver.drawTop(
-                                    g,
-                                    ground,
-                                    view,
-                                    w,
-                                    col,
-                                    row,
-                                    w.heights().at(col, row),
-                                    ts,
-                                    (col - cx * CHUNK) * ts,
-                                    (row - cy * CHUNK) * ts);
+                        if (view.elevations.at(col,row)>0
+                                && !world.generation.CliffTileResolver.edge(view.elevations,col,row))
+                            ground.drawCliffCap(g,view,col,row,GroundTiles.FULL,
+                                    (col-cx*CHUNK)*ts,
+                                    (row-cy*CHUNK)*ts-view.elevations.at(col,row)*(ts/2));
             } else
                 for (int step = 1; step <= max; step++) {
                     for (int row = top; row <= bottom; row++)
@@ -578,7 +602,7 @@ public class TileManager implements GroundTiles.World {
 
     /** Adds the cliff layers for TileManager. */
     public void addCliffLayers(java.util.List<entity.Entity> layers) {
-        if (!world.TerrainHeightResolver.active(gp)) return;
+        if (!world.TerrainHeightResolver.active(gp) && (townHeights==null || gp.quests.inDungeon())) return;
         var p = gp.localPlayer();
         int px = CHUNK * gp.tileSize;
         int left = Math.max(0, Math.floorDiv(p.worldX - p.screenX - gp.tileSize, px));
@@ -594,8 +618,7 @@ public class TileManager implements GroundTiles.World {
                                 p.worldY
                                         - p.screenY
                                         + gp.screenHeight
-                                        + gp.generatedWorld.elevationConfig.maxHeight()
-                                                * gp.tileSize,
+                                        + authoring.TownFiles.MAX_ELEVATION * gp.tileSize,
                                 px));
         for (int y = top; y <= bottom; y++)
             for (int x = left; x <= right; x++) {

@@ -6,7 +6,7 @@ import art.ObjectArt;
 import art.Palette;
 import art.TownProp;
 
-import main.Gamepanel;
+
 
 import java.util.List;
 import java.util.function.Function;
@@ -82,7 +82,18 @@ public enum WorldObjectType {
             a -> a.natureProp(NatureProp.STUMP_PINE_MOSS), null, false, Behavior.NONE, null),
     STUMP_PINE_AGED(
             a -> a.natureProp(NatureProp.STUMP_PINE_AGED), null, false, Behavior.NONE, null),
-    TWIG(a -> a.natureProp(NatureProp.TWIG), null, false, Behavior.NONE, null);
+    TWIG(a -> a.natureProp(NatureProp.TWIG), null, false, Behavior.NONE, null),
+    BOUNTY_BOARD(ObjectArt::sign, null, false, Behavior.BOUNTY_BOARD, null),
+    SNOWY_OAK_1(a -> a.oak(1, "snowy/"), null, true, Behavior.NONE, null),
+    SNOWY_OAK_2(a -> a.oak(2, "snowy/"), null, true, Behavior.NONE, null),
+    SNOWY_PINE_1(a -> a.pine(1, "snowy/"), null, true, Behavior.NONE, null),
+    SNOWY_PINE_2(a -> a.pine(2, "snowy/"), null, true, Behavior.NONE, null),
+    YELLOW_OAK_1(a -> a.oak(1, "yellow/"), null, true, Behavior.NONE, null),
+    YELLOW_OAK_2(a -> a.oak(2, "yellow/"), null, true, Behavior.NONE, null),
+    YELLOW_PINE_1(a -> a.pine(1, "yellow/"), null, true, Behavior.NONE, null),
+    YELLOW_PINE_2(a -> a.pine(2, "yellow/"), null, true, Behavior.NONE, null),
+    SKELETON_PILE(a -> a.memorial(false), null, false, Behavior.NONE, null),
+    SKELETON_PILE_WITH_BAG(a -> a.memorial(true), null, false, Behavior.NONE, null);
 
     public enum Behavior {
         NONE,
@@ -93,7 +104,8 @@ public enum WorldObjectType {
         EXIT_WELL,
         SUMMON_HELL,
         ENTER_INN,
-        EXIT_INN
+        EXIT_INN,
+        BOUNTY_BOARD
     }
 
     private final Function<ObjectArt, ObjectArt.Sprite> factory;
@@ -122,10 +134,6 @@ public enum WorldObjectType {
     }
 
     // each sprite is baked once and shared by every object of that type
-    /** Resolves the sprite result used by WorldObjectType. */
-    public synchronized ObjectArt.Sprite sprite(Gamepanel gp) {
-        return sprite(gp.tileSize);
-    }
 
     /** Generation tooling can inspect real cached artwork without creating a game panel. */
     public synchronized ObjectArt.Sprite sprite(int tileSize) {
@@ -134,15 +142,10 @@ public enum WorldObjectType {
     }
 
     /** Resolves the alt sprite result used by WorldObjectType. */
-    public synchronized ObjectArt.Sprite altSprite(Gamepanel gp) {
-        if (altFactory == null) return sprite(gp);
-        if (altSprite == null) altSprite = altFactory.apply(art(gp));
+    public synchronized ObjectArt.Sprite altSprite(int tileSize) {
+        if (altFactory == null) return sprite(tileSize);
+        if (altSprite == null) altSprite = altFactory.apply(art(tileSize));
         return altSprite;
-    }
-
-    /** Resolves the art result used by WorldObjectType. */
-    private static synchronized ObjectArt art(Gamepanel gp) {
-        return art(gp.tileSize);
     }
 
     /** Resolves the art result used by WorldObjectType. */
@@ -161,12 +164,9 @@ public enum WorldObjectType {
 
     /** Vegetation placements may be cleared by construction; their reusable art is retained. */
     public boolean clearedByBuilding() {
+        if(swaysInWind())return true;
         return switch (this) {
-            case OAK_1,
-                    OAK_2,
-                    PINE_1,
-                    PINE_2,
-                    BUSH,
+            case BUSH,
                     FLOWER_BUSH,
                     STUMP,
                     FLOWERS_WHITE,
@@ -194,9 +194,14 @@ public enum WorldObjectType {
     }
 
     /** Evaluates the sways in wind condition for WorldObjectType. */
+    public boolean isFence(){
+        return this==FENCE_H || this==FENCE_V || this==FENCE_SHORT || this==FENCE_TALL;
+    }
+
     public boolean swaysInWind() {
         return switch (this) {
-            case OAK_1, OAK_2, PINE_1, PINE_2 -> true;
+            case OAK_1, OAK_2, PINE_1, PINE_2,
+                    SNOWY_OAK_1, SNOWY_OAK_2, SNOWY_PINE_1, SNOWY_PINE_2, YELLOW_OAK_1, YELLOW_OAK_2, YELLOW_PINE_1, YELLOW_PINE_2 -> true;
             default -> false;
         };
     }

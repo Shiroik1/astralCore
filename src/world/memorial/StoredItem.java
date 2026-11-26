@@ -21,6 +21,7 @@ public final class StoredItem {
                     "value",
                     "attackValue",
                     "defenseValue",
+                    "enhancementRank",
                     "useCost",
                     "stackable",
                     "maxStackSize");
@@ -99,6 +100,7 @@ public final class StoredItem {
             }
         }
         item.stackCount = count;
+        service.ServiceCatalog.restoreRank(item, item.enhancementRank);
         return item;
     }
 }

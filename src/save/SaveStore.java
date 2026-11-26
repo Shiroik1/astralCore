@@ -84,6 +84,7 @@ public final class SaveStore {
         j.setTypeName(null);
         j.setUsePrototypes(false);
         j.setIgnoreUnknownFields(true);
+        j.setElementType(CharacterData.class, "dialogueOpenings", String.class);
         j.setElementType(progression.Progression.Data.class, "talents", Integer.class);
         j.setElementType(
                 progression.Progression.Data.class,
@@ -340,6 +341,12 @@ public final class SaveStore {
     public void create(
             int slot, String name, int classIndex, int genderIndex, int hairStyle, int hairColor)
             throws IOException {
+        create(slot, name, classIndex, genderIndex, hairStyle, hairColor, art.FaceArt.DEFAULT);
+    }
+
+    public void create(int slot, String name, int classIndex, int genderIndex, int hairStyle, int hairColor,
+                       art.FaceArt face) throws IOException {
+        if (face == null || !face.valid()) throw new IOException("Choose valid face options");
         if (g.arena.training) throw new IOException("Practice characters cannot be saved.");
         if (!(hairStyle == -1 && hairColor == -1)
                 && !(art.Hairstyles.valid(hairStyle) && art.Hairstyles.validColor(hairColor)))
@@ -356,7 +363,8 @@ public final class SaveStore {
         p.setCharacterDesign("warrior", genderIndex == 1 ? "female" : "male");
         p.setDefaultValues();
         p.setItems();
-        p.refreshWeaponAnimation();
+        p.face = face;
+        if (hairStyle < 0) p.refreshWeaponAnimation();
         if (hairStyle >= 0) p.customizeHair(hairStyle, hairColor);
         CharacterData d = new CharacterData();
         d.id = UUID.randomUUID().toString();
@@ -384,10 +392,17 @@ public final class SaveStore {
                 read(slot); // Fully decode and validate before touching the current session.
         boolean recovered = recoveredBackup;
         g.resetAfterNetworkSession();
-        g.installGeneration(generationFor(d));
+        var settings = generationFor(d);
+        // A finalized village's structures live in the same authoritative save as player changes.
+        boolean village = settings.villageLayouts != null && settings.villageLayouts.length > 0;
+        if (village && d.buildingWorld == null) throw new IOException("Village construction data is missing");
+        g.tileM.townId=d.townId==null?"":d.townId;
+        g.installGeneration(settings, village ? d.buildingWorld : null);
         g.players[0] = new entity.Player(g, g.keyH);
         var p = g.localPlayer();
         CharacterState.apply(g, p, d.character);
+        p.restoreDialogueOpenings(d.dialogueOpenings);
+        p.restoreDialogueQuests(d.offeredDialogueQuests,d.completedDialogueQuests);
         if (d.character.deathOwnerId == null) p.deathOwnerId = d.id;
         g.memorials.restore(d.world.deathMemorials);
         if (d.progression == null) p.progression.migrate(p);
@@ -402,17 +417,22 @@ public final class SaveStore {
         if (d.world.otherArea != null) restoreArea(d, d.world.otherArea);
         g.quests.activateArea(p.inWell);
         g.quests.ensureLocalIntro();
+        g.lighting.cycle.restore(d.world.worldDay, d.world.dayTime, d.world.moonWarningDay);
         boolean loadedArea = g.quests.inDungeon();
         try {
             g.quests.activateArea(false);
-            if (d.buildingWorld != null) g.buildings.restore(d.buildingWorld);
+            if (!village && d.buildingWorld != null) g.buildings.restore(d.buildingWorld);
             g.crafting.restoreWorld(d.craftingWorld);
             g.slimeNest.restore(d.slimeNestWorld);
+            g.villageDefense.restore(d.villageGuards, d.villageProtection);
+            g.villageResidents.install(d.villageResidents);
+            g.travelers.install(d.travelers);
+            g.villageServices.install(d.villageServices);
+            g.quests.bounties.restore(d.bounties);
         } finally {
             g.quests.activateArea(loadedArea);
         }
         g.chunks.update();
-        g.lighting.cycle.restore(d.world.worldDay, d.world.dayTime, d.world.moonWarningDay);
         g.ensureProceduralSpawn(p);
         activeSlot = slot;
         active = d;
@@ -441,8 +461,12 @@ public final class SaveStore {
         PlayerState player = CharacterState.capture(g, g.localPlayer());
         if (d.generationSettings == null && d.world != null)
             d.generationSettings = generationFor(d).encode();
+        if(!guestSession)d.townId=g.tileM.town==null?null:g.tileM.townId;
         d.version = 3;
         d.progression = g.localPlayer().progression.snapshot();
+        d.offeredDialogueQuests = g.localPlayer().dialogueQuestIds(false);
+        d.completedDialogueQuests = g.localPlayer().dialogueQuestIds(true);
+        if(!guestSession)d.dialogueOpenings = new java.util.LinkedHashMap<>(g.localPlayer().dialogueOpenings());
         if (guestSession && d.character != null) {
             // Guest equipment/levels carry home; the host's map position and quest do not.
             player.worldX = d.character.worldX;
@@ -454,6 +478,12 @@ public final class SaveStore {
             g.crafting.ensureWorld();
             d.craftingWorld = g.crafting.worldJson();
             d.buildingWorld = g.buildings.snapshot();
+            d.villageGuards = g.villageDefense.snapshot();
+            d.villageResidents = g.villageResidents.snapshot();
+            d.travelers = g.travelers.snapshot();
+            d.villageServices = g.villageServices.snapshot();
+            if (!g.isNetworked) d.bounties = g.quests.bounties.snapshot();
+            d.villageProtection = g.generatedWorld == null ? null : g.generatedWorld.villageProtection().enabled();
             d.slimeNestWorld = g.slimeNest.snapshot();
             d.world = SnapshotBuilder.build(g);
             d.world.deathMemorials = g.memorials.snapshot();

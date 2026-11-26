@@ -3,6 +3,7 @@
   "equipment": [
     {
       "id": "SWORD_NORMAL",
+      "visual": "SWORD",
       "name": "Normal Sword",
       "slot": "WEAPON",
       "minLevel": 1,
@@ -14,6 +15,7 @@
     },
     {
       "id": "AXE",
+      "visual": "AXE",
       "name": "Hunter's Axe",
       "slot": "WEAPON",
       "minLevel": 1,
@@ -36,6 +38,7 @@
     },
     {
       "id": "BLUE_SHIELD",
+      "visual": "BLUE",
       "name": "Blue Shield",
       "slot": "SHIELD",
       "minLevel": 1,
@@ -47,6 +50,7 @@
     },
     {
       "id": "BOOTS",
+      "design": "Soft boots",
       "name": "Leather Boots",
       "slot": "BOOTS",
       "minLevel": 1,
@@ -58,6 +62,7 @@
     },
     {
       "id": "STAFF",
+      "visual": "STAFF",
       "name": "Ember Ash Staff",
       "slot": "WEAPON",
       "minLevel": 1,
@@ -80,6 +85,7 @@
     },
     {
       "id": "TUNIC",
+      "design": "Plain top",
       "name": "Adventurer Tunic",
       "slot": "TORSO",
       "minLevel": 1,
@@ -91,6 +97,7 @@
     },
     {
       "id": "PANTS",
+      "design": "Plain trousers",
       "name": "Adventurer Pants",
       "slot": "PANTS",
       "minLevel": 1,
@@ -102,6 +109,7 @@
     },
     {
       "id": "GLOVES",
+      "design": "Gloves",
       "name": "Leather Gloves",
       "slot": "GLOVES",
       "minLevel": 1,
@@ -157,6 +165,7 @@
     },
     {
       "id": "MAGE_ROBE",
+      "visual": "theme/CASTER",
       "name": "Ivory Mage Robe",
       "slot": "TORSO",
       "minLevel": 1,
@@ -168,6 +177,8 @@
     },
     {
       "id": "MAGE_PANTS",
+      "design": "Plain trousers",
+      "visual": "theme/CASTER",
       "name": "Mage Trousers",
       "slot": "PANTS",
       "minLevel": 1,
@@ -179,6 +190,8 @@
     },
     {
       "id": "MAGE_BOOTS",
+      "design": "Soft boots",
+      "visual": "theme/CASTER",
       "name": "Mage Boots",
       "slot": "BOOTS",
       "minLevel": 1,
@@ -190,6 +203,8 @@
     },
     {
       "id": "MAGE_GLOVES",
+      "design": "Gloves",
+      "visual": "theme/CASTER",
       "name": "Mage Gloves",
       "slot": "GLOVES",
       "minLevel": 1,
@@ -201,6 +216,7 @@
     },
     {
       "id": "MAGE_CLOAK",
+      "visual": "theme/CASTER",
       "name": "Violet Mantle",
       "slot": "CLOAK",
       "minLevel": 1,
@@ -234,6 +250,7 @@
     },
     {
       "id": "WARRIOR_ARMOR",
+      "visual": "theme/ARMOR",
       "name": "Silver Cuirass",
       "slot": "TORSO",
       "minLevel": 1,
@@ -245,6 +262,8 @@
     },
     {
       "id": "WARRIOR_PANTS",
+      "design": "Plain trousers",
+      "visual": "theme/ARMOR",
       "name": "Warrior Trousers",
       "slot": "PANTS",
       "minLevel": 1,
@@ -256,6 +275,7 @@
     },
     {
       "id": "WARRIOR_BOOTS",
+      "visual": "theme/ARMOR",
       "name": "Plate Greaves",
       "slot": "BOOTS",
       "minLevel": 1,
@@ -267,6 +287,8 @@
     },
     {
       "id": "WARRIOR_GLOVES",
+      "design": "Gloves",
+      "visual": "theme/ARMOR",
       "name": "Plate Gauntlets",
       "slot": "GLOVES",
       "minLevel": 1,
@@ -278,6 +300,7 @@
     },
     {
       "id": "WARRIOR_CLOAK",
+      "visual": "theme/ARMOR",
       "name": "Crimson Cape",
       "slot": "CLOAK",
       "minLevel": 1,
@@ -289,6 +312,7 @@
     },
     {
       "id": "MAGE_HAT",
+      "visual": "theme/CASTER",
       "name": "Mage Hat",
       "slot": "HEADPIECE",
       "minLevel": 1,
@@ -300,6 +324,7 @@
     },
     {
       "id": "ROYAL_SWORD",
+      "visual": "ROYAL_SWORD",
       "name": "Royal Slime Sword",
       "slot": "WEAPON",
       "minLevel": 1,
@@ -311,6 +336,7 @@
     },
     {
       "id": "ROYAL_DAGGER",
+      "visual": "ROYAL_DAGGER",
       "name": "Royal Slime Daggers",
       "slot": "WEAPON",
       "minLevel": 1,
@@ -322,6 +348,7 @@
     },
     {
       "id": "ROYAL_STAFF",
+      "visual": "ROYAL_STAFF",
       "name": "Royal Slime Staff",
       "slot": "WEAPON",
       "minLevel": 1,
@@ -333,6 +360,7 @@
     },
     {
       "id": "HELL_SWORD",
+      "visual": "HELL_SWORD",
       "name": "Hellfire Sword",
       "slot": "WEAPON",
       "minLevel": 1,
@@ -344,6 +372,7 @@
     },
     {
       "id": "HELL_DAGGER",
+      "visual": "HELL_DAGGER",
       "name": "Hellfire Daggers",
       "slot": "WEAPON",
       "minLevel": 1,
@@ -355,6 +384,7 @@
     },
     {
       "id": "HELL_STAFF",
+      "visual": "HELL_STAFF",
       "name": "Hellfire Staff",
       "slot": "WEAPON",
       "minLevel": 1,
@@ -366,6 +396,7 @@
     },
     {
       "id": "DUAL_DAGGERS",
+      "visual": "DAGGERS",
       "name": "Flintfang Pair",
       "slot": "WEAPON",
       "minLevel": 1,
@@ -377,6 +408,7 @@
     },
     {
       "id": "TRAILWOOD_BOW",
+      "visual": "bow/TRAIL",
       "name": "Trailwood Shortbow",
       "slot": "WEAPON",
       "minLevel": 1,
@@ -388,6 +420,7 @@
     },
     {
       "id": "TRAIL_SCOUT_OUTFIT",
+      "visual": "ranger/TRAIL",
       "name": "Trail Scout Leathers",
       "slot": "TORSO",
       "minLevel": 1,
@@ -399,6 +432,7 @@
     },
     {
       "id": "BRIAR_BOW",
+      "visual": "bow/BRIAR",
       "name": "Briar Recurve",
       "slot": "WEAPON",
       "minLevel": 5,
@@ -410,6 +444,7 @@
     },
     {
       "id": "BRIAR_STALKER_OUTFIT",
+      "visual": "ranger/BRIAR",
       "name": "Briar Stalker Leathers",
       "slot": "TORSO",
       "minLevel": 5,
@@ -421,6 +456,7 @@
     },
     {
       "id": "RIDGEWATCH_BOW",
+      "visual": "bow/RIDGE",
       "name": "Ridgewatch Longbow",
       "slot": "WEAPON",
       "minLevel": 10,
@@ -432,6 +468,7 @@
     },
     {
       "id": "RIDGEWATCH_OUTFIT",
+      "visual": "ranger/RIDGE",
       "name": "Ridgewatch Leathers",
       "slot": "TORSO",
       "minLevel": 10,
@@ -443,6 +480,7 @@
     },
     {
       "id": "MOONBOUGH_BOW",
+      "visual": "bow/MOON",
       "name": "Moonbough Reflex Bow",
       "slot": "WEAPON",
       "minLevel": 17,
@@ -454,6 +492,7 @@
     },
     {
       "id": "MOONBOUGH_OUTFIT",
+      "visual": "ranger/MOON",
       "name": "Moonbough Leathers",
       "slot": "TORSO",
       "minLevel": 17,
@@ -465,6 +504,7 @@
     },
     {
       "id": "SUNCREST_BOW",
+      "visual": "bow/SUN",
       "name": "Suncrest Warbow",
       "slot": "WEAPON",
       "minLevel": 25,
@@ -476,6 +516,7 @@
     },
     {
       "id": "SUNCREST_OUTFIT",
+      "visual": "ranger/SUN",
       "name": "Suncrest Leathers",
       "slot": "TORSO",
       "minLevel": 25,
@@ -487,6 +528,7 @@
     },
     {
       "id": "ALLEY_SCOUT_OUTFIT",
+      "visual": "assassin/ALLEY",
       "name": "Alley Scout Leathers",
       "slot": "TORSO",
       "minLevel": 1,
@@ -498,6 +540,7 @@
     },
     {
       "id": "BRIARHOOK_DAGGERS",
+      "visual": "BRIAR_DAGGER",
       "name": "Briarhook Pair",
       "slot": "WEAPON",
       "minLevel": 5,
@@ -509,6 +552,7 @@
     },
     {
       "id": "BRIAR_SHADE_OUTFIT",
+      "visual": "assassin/BRIAR",
       "name": "Briar Shade Leathers",
       "slot": "TORSO",
       "minLevel": 5,
@@ -520,6 +564,7 @@
     },
     {
       "id": "ASHGLASS_DAGGERS",
+      "visual": "ASH_DAGGER",
       "name": "Ashglass Daggers",
       "slot": "WEAPON",
       "minLevel": 10,
@@ -531,6 +576,7 @@
     },
     {
       "id": "ASHVEIL_OUTFIT",
+      "visual": "assassin/ASH",
       "name": "Ashveil Leathers",
       "slot": "TORSO",
       "minLevel": 10,
@@ -542,6 +588,7 @@
     },
     {
       "id": "MOONSPLIT_DAGGERS",
+      "visual": "MOON_DAGGER",
       "name": "Moonsplit Pair",
       "slot": "WEAPON",
       "minLevel": 17,
@@ -553,6 +600,7 @@
     },
     {
       "id": "MOONVEIL_OUTFIT",
+      "visual": "assassin/MOON",
       "name": "Moonveil Leathers",
       "slot": "TORSO",
       "minLevel": 17,
@@ -564,6 +612,7 @@
     },
     {
       "id": "DUSKFANG_DAGGERS",
+      "visual": "GLOAM_DAGGER",
       "name": "Duskfang Relics",
       "slot": "WEAPON",
       "minLevel": 25,
@@ -575,6 +624,7 @@
     },
     {
       "id": "GLOAM_REGENT_OUTFIT",
+      "visual": "assassin/GLOAM",
       "name": "Gloam Regent Leathers",
       "slot": "TORSO",
       "minLevel": 25,
@@ -586,6 +636,7 @@
     },
     {
       "id": "HEARTH_ROBE",
+      "visual": "mage/HEARTH",
       "name": "Hearth Apprentice Robe",
       "slot": "TORSO",
       "minLevel": 1,
@@ -597,6 +648,7 @@
     },
     {
       "id": "RIMEGLASS_STAFF",
+      "visual": "RIMEGLASS_STAFF",
       "name": "Rimeglass Staff",
       "slot": "WEAPON",
       "minLevel": 5,
@@ -608,6 +660,7 @@
     },
     {
       "id": "FROST_SCRIBE_ROBE",
+      "visual": "mage/FROST",
       "name": "Frost Scribe Robe",
       "slot": "TORSO",
       "minLevel": 5,
@@ -619,6 +672,7 @@
     },
     {
       "id": "PRISMWEAVE_STAFF",
+      "visual": "PRISMWEAVE_STAFF",
       "name": "Prismweave Staff",
       "slot": "WEAPON",
       "minLevel": 10,
@@ -630,6 +684,7 @@
     },
     {
       "id": "PRISM_ADEPT_ROBE",
+      "visual": "mage/PRISM",
       "name": "Prism Adept Robe",
       "slot": "TORSO",
       "minLevel": 10,
@@ -641,6 +696,7 @@
     },
     {
       "id": "STARWARD_CROOK",
+      "visual": "STARWARD_STAFF",
       "name": "Starward Crook",
       "slot": "WEAPON",
       "minLevel": 17,
@@ -652,6 +708,7 @@
     },
     {
       "id": "STARWARD_ROBE",
+      "visual": "mage/STAR",
       "name": "Starward Robe",
       "slot": "TORSO",
       "minLevel": 17,
@@ -663,6 +720,7 @@
     },
     {
       "id": "ASTRAL_CROWN_STAFF",
+      "visual": "ASTRAL_CROWN_STAFF",
       "name": "Astral Crown Staff",
       "slot": "WEAPON",
       "minLevel": 25,
@@ -674,6 +732,7 @@
     },
     {
       "id": "ASTRAL_REGENT_ROBE",
+      "visual": "mage/ASTRAL",
       "name": "Astral Regent Robe",
       "slot": "TORSO",
       "minLevel": 25,
@@ -685,6 +744,7 @@
     },
     {
       "id": "WAYLIGHT_STAFF",
+      "visual": "WAYLIGHT_STAFF",
       "name": "Waylight Staff",
       "slot": "WEAPON",
       "minLevel": 1,
@@ -696,6 +756,7 @@
     },
     {
       "id": "WAYFARER_ROBE",
+      "visual": "priest/WAY",
       "name": "Wayfarer Robe",
       "slot": "TORSO",
       "minLevel": 1,
@@ -707,6 +768,7 @@
     },
     {
       "id": "GREENBOUGH_STAFF",
+      "visual": "GREENBOUGH_STAFF",
       "name": "Greenbough Staff",
       "slot": "WEAPON",
       "minLevel": 5,
@@ -718,6 +780,7 @@
     },
     {
       "id": "GROVE_KEEPER_ROBE",
+      "visual": "priest/GROVE",
       "name": "Grove Keeper Robe",
       "slot": "TORSO",
       "minLevel": 5,
@@ -729,6 +792,7 @@
     },
     {
       "id": "VESPER_BELLSTAFF",
+      "visual": "VESPER_STAFF",
       "name": "Vesper Bellstaff",
       "slot": "WEAPON",
       "minLevel": 10,
@@ -740,6 +804,7 @@
     },
     {
       "id": "BELLWARDEN_ROBE",
+      "visual": "priest/BELL",
       "name": "Bellwarden Robe",
       "slot": "TORSO",
       "minLevel": 10,
@@ -751,6 +816,7 @@
     },
     {
       "id": "DAWNRING_STAFF",
+      "visual": "DAWNRING_STAFF",
       "name": "Dawnring Staff",
       "slot": "WEAPON",
       "minLevel": 17,
@@ -762,6 +828,7 @@
     },
     {
       "id": "DAWN_HERALD_ROBE",
+      "visual": "priest/DAWN",
       "name": "Dawn Herald Robe",
       "slot": "TORSO",
       "minLevel": 17,
@@ -773,6 +840,7 @@
     },
     {
       "id": "HEARTHCROWN_STAFF",
+      "visual": "HEARTHCROWN_STAFF",
       "name": "Hearthcrown Staff",
       "slot": "WEAPON",
       "minLevel": 25,
@@ -784,6 +852,7 @@
     },
     {
       "id": "SANCTUARY_KEEPER_ROBE",
+      "visual": "priest/HEARTH",
       "name": "Sanctuary Keeper Robe",
       "slot": "TORSO",
       "minLevel": 25,
@@ -795,6 +864,7 @@
     },
     {
       "id": "FIELDBREAKER",
+      "visual": "FIELDBREAKER",
       "name": "Fieldbreaker",
       "slot": "WEAPON",
       "minLevel": 1,
@@ -806,6 +876,7 @@
     },
     {
       "id": "ROAD_REAVER_ARMOR",
+      "visual": "berserker/ROAD",
       "name": "Road Reaver Armor",
       "slot": "TORSO",
       "minLevel": 1,
@@ -817,6 +888,7 @@
     },
     {
       "id": "IRONWAKE_CLAYMORE",
+      "visual": "IRONWAKE",
       "name": "Ironwake Claymore",
       "slot": "WEAPON",
       "minLevel": 5,
@@ -828,6 +900,7 @@
     },
     {
       "id": "IRON_ROAMER_ARMOR",
+      "visual": "berserker/IRON",
       "name": "Iron Roamer Armor",
       "slot": "TORSO",
       "minLevel": 5,
@@ -839,6 +912,7 @@
     },
     {
       "id": "RIDGECLEAVER",
+      "visual": "RIDGECLEAVER",
       "name": "Ridgecleaver",
       "slot": "WEAPON",
       "minLevel": 10,
@@ -850,6 +924,7 @@
     },
     {
       "id": "RIDGE_VANGUARD_ARMOR",
+      "visual": "berserker/RIDGE",
       "name": "Ridge Vanguard Armor",
       "slot": "TORSO",
       "minLevel": 10,
@@ -861,6 +936,7 @@
     },
     {
       "id": "CINDERMAW",
+      "visual": "CINDERMAW",
       "name": "Cindermaw",
       "slot": "WEAPON",
       "minLevel": 17,
@@ -872,6 +948,7 @@
     },
     {
       "id": "CINDER_REAVER_ARMOR",
+      "visual": "berserker/CINDER",
       "name": "Cinder Reaver Armor",
       "slot": "TORSO",
       "minLevel": 17,
@@ -883,6 +960,7 @@
     },
     {
       "id": "FAULTLINE_GREATSWORD",
+      "visual": "FAULTLINE",
       "name": "Faultline Greatsword",
       "slot": "WEAPON",
       "minLevel": 25,
@@ -894,6 +972,7 @@
     },
     {
       "id": "FAULTLINE_CHAMPION_ARMOR",
+      "visual": "berserker/FAULT",
       "name": "Faultline Champion Armor",
       "slot": "TORSO",
       "minLevel": 25,
@@ -905,6 +984,7 @@
     },
     {
       "id": "GATEKEEPER_SWORD",
+      "visual": "GATEKEEPER",
       "name": "Gatekeeper Sword",
       "slot": "WEAPON",
       "minLevel": 1,
@@ -916,6 +996,7 @@
     },
     {
       "id": "GATEKEEPER_ROUNDSHIELD",
+      "visual": "paladin/GATE",
       "name": "Roundshield",
       "slot": "SHIELD",
       "minLevel": 1,
@@ -926,7 +1007,20 @@
       "color": ""
     },
     {
+      "id": "VILLAGE_ROUNDSHIELD",
+      "visual": "paladin/GATE",
+      "name": "Village Roundshield",
+      "slot": "SHIELD",
+      "minLevel": 5,
+      "attack": 0,
+      "armor": 5,
+      "hp": 0,
+      "mp": 0,
+      "color": ""
+    },
+    {
       "id": "GATE_SENTINEL_ARMOR",
+      "visual": "paladin/GATE",
       "name": "Gate Sentinel Armor",
       "slot": "TORSO",
       "minLevel": 1,
@@ -938,6 +1032,7 @@
     },
     {
       "id": "WAYGUARD_SWORD",
+      "visual": "WAYGUARD",
       "name": "Wayguard Sword",
       "slot": "WEAPON",
       "minLevel": 5,
@@ -949,6 +1044,7 @@
     },
     {
       "id": "KITE_SHIELD",
+      "visual": "paladin/ROAD",
       "name": "Kite Shield",
       "slot": "SHIELD",
       "minLevel": 5,
@@ -960,6 +1056,7 @@
     },
     {
       "id": "ROAD_WARDEN_ARMOR",
+      "visual": "paladin/ROAD",
       "name": "Road Warden Armor",
       "slot": "TORSO",
       "minLevel": 5,
@@ -971,6 +1068,7 @@
     },
     {
       "id": "VOWSTEEL_SWORD",
+      "visual": "VOWSTEEL",
       "name": "Vowsteel Sword",
       "slot": "WEAPON",
       "minLevel": 10,
@@ -982,6 +1080,7 @@
     },
     {
       "id": "HEATER_SHIELD",
+      "visual": "paladin/VOW",
       "name": "Heater Shield",
       "slot": "SHIELD",
       "minLevel": 10,
@@ -993,6 +1092,7 @@
     },
     {
       "id": "IRON_VOW_ARMOR",
+      "visual": "paladin/VOW",
       "name": "Iron Vow Armor",
       "slot": "TORSO",
       "minLevel": 10,
@@ -1004,6 +1104,7 @@
     },
     {
       "id": "DAWNWARD_SWORD",
+      "visual": "DAWNWARD",
       "name": "Dawnward Sword",
       "slot": "WEAPON",
       "minLevel": 17,
@@ -1015,6 +1116,7 @@
     },
     {
       "id": "SUNCREST_SHIELD",
+      "visual": "paladin/DAWN",
       "name": "Suncrest Shield",
       "slot": "SHIELD",
       "minLevel": 17,
@@ -1026,6 +1128,7 @@
     },
     {
       "id": "DAWN_BASTION_ARMOR",
+      "visual": "paladin/DAWN",
       "name": "Dawn Bastion Armor",
       "slot": "TORSO",
       "minLevel": 17,
@@ -1037,6 +1140,7 @@
     },
     {
       "id": "CITADEL_BLADE",
+      "visual": "CITADEL",
       "name": "Citadel Blade",
       "slot": "WEAPON",
       "minLevel": 25,
@@ -1048,6 +1152,7 @@
     },
     {
       "id": "BASTION_SHIELD",
+      "visual": "paladin/CITADEL",
       "name": "Bastion Shield",
       "slot": "SHIELD",
       "minLevel": 25,
@@ -1059,6 +1164,7 @@
     },
     {
       "id": "CITADEL_KEEPER_ARMOR",
+      "visual": "paladin/CITADEL",
       "name": "Citadel Keeper Armor",
       "slot": "TORSO",
       "minLevel": 25,
@@ -1070,6 +1176,7 @@
     },
     {
       "id": "WOODEN_AXE",
+      "visual": "AXE",
       "name": "Wooden Axe",
       "slot": "WEAPON",
       "minLevel": 1,
@@ -1081,6 +1188,7 @@
     },
     {
       "id": "WOODEN_SWORD",
+      "visual": "SWORD",
       "name": "Wooden Sword",
       "slot": "WEAPON",
       "minLevel": 1,
@@ -1092,6 +1200,7 @@
     },
     {
       "id": "WOODEN_BOW",
+      "visual": "bow/TRAIL",
       "name": "Wooden Bow",
       "slot": "WEAPON",
       "minLevel": 1,
@@ -1103,6 +1212,7 @@
     },
     {
       "id": "WOODEN_STAFF",
+      "visual": "STAFF",
       "name": "Wooden Staff",
       "slot": "WEAPON",
       "minLevel": 1,
@@ -1114,6 +1224,7 @@
     },
     {
       "id": "CRUDE_PICKAXE",
+      "visual": "AXE",
       "name": "Crude Pickaxe",
       "slot": "WEAPON",
       "minLevel": 1,
@@ -1125,6 +1236,7 @@
     },
     {
       "id": "IMPROVED_WOODEN_AXE",
+      "visual": "AXE",
       "name": "Improved Wooden Axe",
       "slot": "WEAPON",
       "minLevel": 1,
@@ -1136,6 +1248,7 @@
     },
     {
       "id": "IRON_SWORD",
+      "visual": "SWORD",
       "name": "Iron Sword",
       "slot": "WEAPON",
       "minLevel": 1,
@@ -1147,6 +1260,7 @@
     },
     {
       "id": "IRON_AXE",
+      "visual": "AXE",
       "name": "Iron Axe",
       "slot": "WEAPON",
       "minLevel": 1,
@@ -1158,6 +1272,7 @@
     },
     {
       "id": "IRON_PICKAXE",
+      "visual": "AXE",
       "name": "Iron Pickaxe",
       "slot": "WEAPON",
       "minLevel": 1,
@@ -1169,6 +1284,7 @@
     },
     {
       "id": "BROWN_PANTS",
+      "design": "Plain trousers",
       "name": "Plain Brown Pants",
       "slot": "PANTS",
       "minLevel": 1,
@@ -1180,6 +1296,7 @@
     },
     {
       "id": "WHITE_TOP",
+      "design": "Plain top",
       "name": "Plain White Top",
       "slot": "TORSO",
       "minLevel": 1,
@@ -1191,6 +1308,7 @@
     },
     {
       "id": "BROWN_LONGYI",
+      "visual": "theme/LONGYI",
       "name": "Plain Brown Longyi",
       "slot": "PANTS",
       "minLevel": 1,

@@ -20,12 +20,23 @@ public final class BuildingRenderer {
     private final Map<Cell, Area> clips = new HashMap<>();
     private final Map<Cell, BufferedImage> shadows = new HashMap<>();
     private final Map<Cell, Area> structureCoverage = new HashMap<>();
+    private final Map<Cell, BakedStructure> bakedStructures = new HashMap<>();
+
+    public record BakedStructure(BufferedImage image, int x, int y) {
+        public void draw(Graphics2D g, int atX, int atY) {
+            g.drawImage(image, atX + x, atY + y, null);
+        }
+    }
     private Area exteriorOutline = new Area();
 
     /**
      * Creates a BuildingRenderer instance and initializes the state required by its collaborators.
      */
     public BuildingRenderer(BuildingLayout source, int tileSize, BuildTextures textures) {
+        this(source, tileSize, textures, null);
+    }
+
+    public BuildingRenderer(BuildingLayout source, int tileSize, BuildTextures textures, Rectangle ownedCells) {
         this.layout = new BuildingLayout(source);
         this.ts = tileSize;
         this.textures = textures;
@@ -45,7 +56,7 @@ public final class BuildingRenderer {
         for (Cell c : ground.keySet())
             if (layout.structures().containsKey(c)) clips.put(c, floorCoverage(c));
         refreshShadows();
-        refreshExteriorOutline();
+        refreshExteriorOutline(ownedCells);
     }
 
     /** Resolves the ground cells result used by BuildingRenderer. */
@@ -95,16 +106,18 @@ public final class BuildingRenderer {
     /** Refreshes the shadows for BuildingRenderer. */
     private void refreshShadows() {
         if (ground.isEmpty() || layout.structures().isEmpty()) return;
-        Area walls = new Area(), floor = new Area();
-        layout.structures().forEach((cell, tile) -> walls.add(shape(cell, tile)));
+        var wallPath = new Path2D.Double();
+        var floorPath = new Path2D.Double();
+        layout.structures().forEach((cell, tile) -> wallPath.append(shape(cell, tile), false));
         for (Cell c : ground.keySet()) {
             Area tile =
                     clips.containsKey(c)
                             ? new Area(clips.get(c))
                             : new Area(new Rectangle(0, 0, ts, ts));
             tile.transform(AffineTransform.getTranslateInstance(c.col() * ts, c.row() * ts));
-            floor.add(tile);
+            floorPath.append(tile, false);
         }
+        Area walls = new Area(wallPath), floor = new Area(floorPath);
         floor.subtract(walls);
         List<Area> bands = new ArrayList<>();
         for (int radius = 12; radius >= 1; radius--) {
@@ -133,51 +146,61 @@ public final class BuildingRenderer {
     }
 
     /** Union the visible building first, so shared element edges never acquire a stroke. */
-    private void refreshExteriorOutline() {
-        Area silhouette = new Area();
+    private void refreshExteriorOutline(Rectangle ownedCells) {
+        var silhouettePath = new Path2D.Double();
         for (Cell c : ground.keySet()) {
             Area part =
                     clips.containsKey(c)
                             ? new Area(clips.get(c))
                             : new Area(new Rectangle(0, 0, ts, ts));
             part.transform(AffineTransform.getTranslateInstance(c.col() * ts, c.row() * ts));
-            silhouette.add(part);
+            silhouettePath.append(part, false);
         }
-        int head = Math.max(BuildGeometry.HEIGHT * ts / 48, ts * 2), pad = ts;
-        for (Cell c : layout.structures().keySet()) {
-            BufferedImage mask =
-                    new BufferedImage(ts + pad * 2, ts + head, BufferedImage.TYPE_INT_ARGB);
+        for (var entry : layout.structures().entrySet()) {
+            Cell c = entry.getKey();
+            Tile tile = entry.getValue();
+            var sprite = structureSprite(c, tile, layout.structures()::get, textures);
+            int sx = sprite.offsetX(), sy = ts - sprite.image().getHeight() + sprite.offsetY();
+            var mask = new BufferedImage(
+                    sprite.image().getWidth(), sprite.image().getHeight(), BufferedImage.TYPE_INT_ARGB_PRE);
             Graphics2D g = mask.createGraphics();
-            g.translate(pad, head);
-            drawStructure(g, c, layout.structures().get(c), layout.structures()::get, ts, textures);
+            g.translate(-sx, -sy);
+            drawStructure(g, c, tile, layout.structures()::get, ts, sprite);
             g.dispose();
-            Area part = new Area();
-            // Coalesce equal opaque spans vertically before constructing the Area.
-            Map<String, Rectangle> active = new HashMap<>();
-            for (int y = 0; y <= mask.getHeight(); y++) {
-                Map<String, Rectangle> next = new HashMap<>();
-                if (y < mask.getHeight())
-                    for (int x = 0; x < mask.getWidth(); ) {
-                        if ((mask.getRGB(x, y) >>> 24) < 128) {
+            if (ownedCells != null && ownedCells.contains(c.col(), c.row()))
+                bakedStructures.put(c, new BakedStructure(mask, sx, sy));
+            var spans = new Path2D.Double();
+            int width = mask.getWidth(), height = mask.getHeight();
+            int[] pixels = ((java.awt.image.DataBufferInt) mask.getRaster().getDataBuffer()).getData();
+            // Merge vertical runs before resolving the union into a silhouette.
+            Map<Integer, Rectangle> active = new HashMap<>(), next = new HashMap<>();
+            for (int y = 0; y <= height; y++) {
+                if (y < height)
+                    for (int x = 0; x < width; ) {
+                        if ((pixels[y * width + x] >>> 24) < 128) {
                             x++;
                             continue;
                         }
                         int start = x++;
-                        while (x < mask.getWidth() && (mask.getRGB(x, y) >>> 24) >= 128) x++;
-                        String key = start + ":" + x;
+                        while (x < width && (pixels[y * width + x] >>> 24) >= 128) x++;
+                        int key = start * (width + 1) + x;
                         Rectangle run = active.remove(key);
                         if (run == null) run = new Rectangle(start, y, x - start, 1);
                         else run.height++;
                         next.put(key, run);
                     }
-                for (Rectangle run : active.values()) part.add(new Area(run));
+                for (Rectangle run : active.values()) spans.append(run, false);
+                active.clear();
+                var swap = active;
                 active = next;
+                next = swap;
             }
-            part.transform(
-                    AffineTransform.getTranslateInstance(c.col() * ts - pad, c.row() * ts - head));
+            Area part = new Area(spans);
+            part.transform(AffineTransform.getTranslateInstance(c.col() * ts + sx, c.row() * ts + sy));
             structureCoverage.put(c, part);
-            silhouette.add(part);
+            silhouettePath.append(part, false);
         }
+        Area silhouette = new Area(silhouettePath);
         exteriorOutline =
                 new Area(
                         new BasicStroke(
@@ -186,6 +209,13 @@ public final class BuildingRenderer {
                                         BasicStroke.JOIN_ROUND)
                                 .createStrokedShape(silhouette));
         exteriorOutline.intersect(silhouette);
+        bakedStructures.forEach((cell, sprite) -> {
+            var g = sprite.image.createGraphics();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.translate(-sprite.x, -sprite.y);
+            drawExteriorOutline(g, cell, structureCoverage.get(cell), layout.structures().get(cell));
+            g.dispose();
+        });
     }
 
     /** Draws the exterior outline for BuildingRenderer. */
@@ -271,6 +301,41 @@ public final class BuildingRenderer {
         g.dispose();
     }
 
+    private static BuildTextures.StructureSprite structureSprite(
+            Cell cell, Tile tile, java.util.function.Function<Cell, Tile> structure, BuildTextures textures) {
+        int mask = BuildingLayout.structureMask(cell, structure);
+        int[] extension = tile.shape() == BuildElements.Shape.DOOR
+                ? BuildingLayout.doorExtensions(cell, tile, structure) : new int[2];
+        return textures.structure(tile.element(), mask, tile.open(), tile.vertical(), extension[0], extension[1]);
+    }
+
+    /** Bakes only the owned cells; the surrounding halo is still used for geometry. */
+    public BufferedImage bakeFloors(int col, int row, int size) {
+        BufferedImage floors = null;
+        Graphics2D floorGraphics = null;
+        for (int y = row; y < row + size; y++)
+            for (int x = col; x < col + size; x++) {
+                Cell cell = new Cell(x, y);
+                if (ground.containsKey(cell)) {
+                    if (floors == null) {
+                        floors = new BufferedImage(size * ts, size * ts, BufferedImage.TYPE_INT_ARGB_PRE);
+                        floorGraphics = floors.createGraphics();
+                        floorGraphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    }
+                    int dx = (x - col) * ts, dy = (y - row) * ts;
+                    floorGraphics.translate(dx, dy);
+                    drawFloor(floorGraphics, cell);
+                    floorGraphics.translate(-dx, -dy);
+                }
+            }
+        if (floorGraphics != null) floorGraphics.dispose();
+        return floors;
+    }
+
+    public BakedStructure bakedStructure(Cell cell) {
+        return bakedStructures.get(cell);
+    }
+
     /** Caller translates to the cell origin; neighbor walls yield their borrowed frame strips. */
     public static void drawStructure(
             Graphics2D original,
@@ -279,19 +344,11 @@ public final class BuildingRenderer {
             java.util.function.Function<Cell, Tile> structure,
             int tileSize,
             BuildTextures textures) {
-        int mask = BuildingLayout.structureMask(cell, structure);
-        int[] extension =
-                tile.shape() == BuildElements.Shape.DOOR
-                        ? BuildingLayout.doorExtensions(cell, tile, structure)
-                        : new int[2];
-        BuildTextures.StructureSprite sprite =
-                textures.structure(
-                        tile.element(),
-                        mask,
-                        tile.open(),
-                        tile.vertical(),
-                        extension[0],
-                        extension[1]);
+        drawStructure(original, cell, tile, structure, tileSize, structureSprite(cell, tile, structure, textures));
+    }
+
+    private static void drawStructure(Graphics2D original, Cell cell, Tile tile,
+            java.util.function.Function<Cell, Tile> structure, int tileSize, BuildTextures.StructureSprite sprite) {
         Graphics2D g = (Graphics2D) original.create();
         if (tile.shape() == BuildElements.Shape.WALL && !art.PalisadeArt.accepts(tile.element())) {
             int[] trims = BuildingLayout.wallTrims(cell, tile, structure);

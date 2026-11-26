@@ -164,14 +164,18 @@ public class ObjectArt {
 
     // Foliage is exported separately and shared by WorldObjectType.
     /** Resolves the oak result used by ObjectArt. */
-    public Sprite oak(int variant) {
-        String name = "oak_" + variant;
+    public Sprite oak(int variant) {return oak(variant,"");}
+
+    public Sprite oak(int variant,String folder) {
+        String name = folder + "oak_" + variant;
         return sprite(name, foliagePng(name), 72, 178, -11, -10, 22, 10, false);
     }
 
     /** Resolves the pine result used by ObjectArt. */
-    public Sprite pine(int variant) {
-        String name = "pine_" + variant;
+    public Sprite pine(int variant) {return pine(variant,"");}
+
+    public Sprite pine(int variant,String folder) {
+        String name = folder + "pine_" + variant;
         return sprite(name, foliagePng(name), 48, 180, -7, -10, 14, 10, false);
     }
 
@@ -238,6 +242,18 @@ public class ObjectArt {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    public Sprite memorial(boolean bagged){
+        var sheet=sceneryPng("/scenery/memorial/death-piles.png",1);
+        int half=sheet.getWidth()/2, side=Math.max(1,(int)Math.round(72*k));
+        var image=new BufferedImage(side,side,BufferedImage.TYPE_INT_ARGB);
+        var g=image.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        int x=bagged?0:half;
+        g.drawImage(sheet,0,0,side,side,x,0,x+half,sheet.getHeight(),null);
+        g.dispose();
+        return sprite(bagged?"skeleton_pile_with_bag":"skeleton_pile",image,36,67,0,0,0,0,false);
     }
 
     // ROCKS AND STUMP

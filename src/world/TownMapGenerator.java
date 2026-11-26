@@ -404,6 +404,8 @@ public class TownMapGenerator {
                             case TERRACE -> 'T';
                             case RIM -> 'R';
                             case LEDGE -> '^';
+                            case LEDGE_WEST -> '<';
+                            case LEDGE_EAST -> '>';
                             case STEPS -> '+';
                             default -> '.';
                         });

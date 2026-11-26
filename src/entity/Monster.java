@@ -40,6 +40,103 @@ public class Monster extends Entity {
 
     private final java.util.Map<Player, long[]> masteryDamage = new java.util.WeakHashMap<>();
     private boolean masteryClaimed;
+    private java.util.Map<Player, Integer> playerContribution;
+    private VillageGuard retaliation;
+    private long retaliationUntil, exitAt;
+    private long escapeSince = -1, lastEscapeAttempt;
+    private int escapeX, escapeY;
+    private building.BuildingLayout.Cell lastExit;
+    private String exitVillage;
+    private boolean suppressDefeatRewards;
+
+    public boolean supportsVillageDefense() { return false; }
+
+    public boolean retaliatingAgainst(VillageGuard guard) {
+        return retaliation == guard && gp.currentTick <= retaliationUntil && guard.canRetaliateAgainst(this);
+    }
+
+    protected VillageGuard retaliationGuard() {
+        if (retaliation != null && !retaliatingAgainst(retaliation)) retaliation = null;
+        return retaliation;
+    }
+
+    protected Entity defenseTarget() {
+        var guard = retaliationGuard();
+        return guard != null ? guard : findNearestPlayer();
+    }
+
+    protected building.BuildingLayout.Cell protectedExit() {
+        var site = gp.villageDefense.containing(this);
+        if (site == null) {
+            lastExit = null;
+            escapeSince = -1;
+            return null;
+        }
+        long tick = gp.currentTick;
+        if (escapeSince < 0 || tick - lastEscapeAttempt > 90
+                || Math.abs(worldX - escapeX) + Math.abs(worldY - escapeY) >= gp.tileSize) {
+            escapeSince = tick;
+            escapeX = worldX;
+            escapeY = worldY;
+        }
+        lastEscapeAttempt = tick;
+        if (lastExit == null || !site.id().equals(exitVillage) || gp.currentTick >= exitAt) {
+            lastExit = gp.villageDefense.exit(site, this);
+            exitVillage = site.id();
+            exitAt = gp.currentTick + 60;
+        }
+        return lastExit;
+    }
+
+    public boolean stalledVillageExit() {
+        return escapeSince >= 0 && gp.currentTick - lastEscapeAttempt <= 90
+                && gp.currentTick - escapeSince >= 720;
+    }
+
+    void recordPlayerContribution(Player player, int damage) {
+        if (damage <= 0 || !supportsVillageDefense() || gp.generatedWorld == null
+                || !gp.generatedWorld.hasVillages()) return;
+        if (playerContribution == null) playerContribution = new java.util.WeakHashMap<>();
+        playerContribution.merge(player, damage, (a, b) -> (int) Math.min(maxHP, (long) a + b));
+    }
+
+    public boolean suppressDefeatRewards() { return suppressDefeatRewards; }
+
+    public void receiveGuardHit(VillageGuard guard, int power, double contributionFraction) {
+        if (!guard.living() || !alive || dying || HP <= 0 || invincible || !supportsVillageDefense()
+                || !monster.SlimeMotion.sight(gp, guard, this)) return;
+        retaliation = guard;
+        retaliationUntil = gp.currentTick + 240;
+        int damage = Math.max(1, power - CombatHit.effectiveArmor(this));
+        HP = Math.max(0, HP - damage);
+        invincible = flashing = hpBarOn = true;
+        invincibleCounter = flashCounter = hpBarCounter = 0;
+        invincibilityDuration = 14;
+        hitSequence++;
+        hitDirection = guard.direction;
+        criticalHitRgb = 0;
+        reactToHit(guard.direction, CombatTuning.SWORD);
+        Particle.impact(this, guard.direction, null);
+        gp.spawnFloatingText(worldX + gp.tileSize / 2, worldY, Integer.toString(damage), Color.WHITE);
+        if (HP > 0) return;
+        Player eligible = null;
+        int required = Math.max(1, (int) Math.ceil(maxHP * contributionFraction));
+        int best = required - 1;
+        if (playerContribution != null)
+            for (Player player : gp.players) {
+                if (!monster.SlimeMotion.activePlayer(gp, player)) continue;
+                int dealt = playerContribution.getOrDefault(player, 0);
+                if (dealt > best) {
+                    eligible = player;
+                    best = dealt;
+                }
+            }
+        if (eligible != null) eligible.finishMonster(this);
+        else {
+            suppressDefeatRewards = true;
+            dying = true;
+        }
+    }
 
     /** Records only accepted damage, never XP; projectile events retain their original weapon. */
     public void recordMasteryDamage(Player player, int weapon, int damage) {
@@ -67,6 +164,7 @@ public class Monster extends Entity {
     public void clearMasteryCredit() {
         masteryDamage.clear();
         masteryClaimed = false;
+        if (playerContribution != null) playerContribution.clear();
     }
 
     private static final String[] STAFF_MARKS = {

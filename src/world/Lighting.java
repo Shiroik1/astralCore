@@ -59,6 +59,12 @@ public class Lighting {
     }
 
     private static final int MAX_LIGHTS = 96;
+    private static final Color ROOM_WARMTH = new Color(255, 187, 114);
+    private final Map<world.generation.SettlementInstance.Bounds, RoomLight> roomLights = new HashMap<>();
+    private long roomLightRevision = Long.MIN_VALUE;
+
+    private record RoomLight(BufferedImage mask, int x, int y, Shape clip) {}
+    private final Shape[] fixtureClip = new Shape[MAX_LIGHTS];
     private static final int CLOUD_TILE = 512; // lightmap pixels, covering 1024 world pixels
 
     public boolean enabled = true;
@@ -119,6 +125,7 @@ public class Lighting {
         vignette = bakeVignette();
         punchSprites.clear();
         glowSprites.clear();
+        roomLights.clear();
     }
 
     /** Returns the current mood value. */
@@ -148,6 +155,12 @@ public class Lighting {
             leafLevel = m.leaves / (float) AmbientFX.MAX_LEAVES;
             flyLevel = m.flies / (float) AmbientFX.MAX_FLIES;
         }
+    }
+
+    public void worldTimeAdvanced() {
+        var player = gp.localPlayer();
+        pickTarget(player != null && player.inWell);
+        snapToTarget();
     }
 
     // fades toward the current mood
@@ -245,6 +258,15 @@ public class Lighting {
         lg.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.min(1f, vig)));
         lg.drawImage(vignette, 0, 0, null);
 
+        long revision = gp.buildings.residentTopologyVersion();
+        if (roomLightRevision != revision) {
+            roomLightRevision = revision;
+            roomLights.clear();
+        }
+
+        // Shelter interiors from the blue outdoor ambient, then lay the local lamps over them.
+        drawVillageInteriors(camLeft, camTop);
+
         // 4. punch the lights out of the darkness
         int n = gatherLights(cam, camLeft, camTop);
         for (int i = 0; i < n; i++) {
@@ -252,6 +274,7 @@ public class Lighting {
             if (a < 0.02f) continue;
             int r = Math.max(4, Math.round(rad[i] / div));
             lg.setComposite(AlphaComposite.getInstance(AlphaComposite.DST_OUT, a));
+            lg.setClip(fixtureClip[i]);
             lg.drawImage(
                     punchSprite(r), Math.round(sx[i] / div) - r, Math.round(sy[i] / div) - r, null);
         }
@@ -262,9 +285,12 @@ public class Lighting {
             if (a < 0.02f) continue;
             int r = Math.max(4, Math.round(rad[i] / div));
             lg.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, a));
+            lg.setClip(fixtureClip[i]);
             lg.drawImage(
                     glowSprite(r), Math.round(sx[i] / div) - r, Math.round(sy[i] / div) - r, null);
         }
+
+        lg.setClip(null);
 
         // 6. one scaled blit over the world
         Composite oldComposite = g2.getComposite();
@@ -287,8 +313,100 @@ public class Lighting {
         gp.ambient.drawFireflies(g2, camLeft, camTop);
     }
 
+    private void drawVillageInteriors(int camLeft, int camTop) {
+        float night = nightStrength();
+        if (night < .02f || gp.quests.inDungeon() || gp.generatedWorld == null
+                || gp.generatedWorld.villages().isEmpty()) return;
+        int tile = gp.tileSize;
+        int col = Math.floorDiv(camLeft, tile), row = Math.floorDiv(camTop, tile);
+        int right = Math.floorDiv(camLeft + gp.screenWidth - 1, tile) + 1;
+        int bottom = Math.floorDiv(camTop + gp.screenHeight - 1, tile) + 1;
+        var view = new world.generation.SettlementInstance.Bounds(col, row, right - col, bottom - row);
+        var sites = gp.generatedWorld.settlements().intersecting(view);
+        if (sites.isEmpty()) return;
+        var shelter = AlphaComposite.DstOut.derive(night * .66f);
+        var tint = AlphaComposite.SrcOver.derive(night * .12f);
+        for (var site : sites) {
+            var village = gp.generatedWorld.village(site.id());
+            if (village == null) continue;
+            for (var room : village.buildings()) {
+                if (!room.bounds().intersects(view)) continue;
+                var light = roomLights.computeIfAbsent(room.bounds(), this::bakeRoomLight);
+                int x = Math.floorDiv(light.x - camLeft, div), y = Math.floorDiv(light.y - camTop, div);
+                lg.setComposite(shelter);
+                lg.drawImage(light.mask,x,y,null);
+                lg.setComposite(tint);
+                lg.drawImage(light.mask,x,y,null);
+            }
+        }
+    }
+
+    /** Cache a diffuse floor-and-wall mask. The soft border is part of the mask, not the camera. */
+    private RoomLight bakeRoomLight(world.generation.SettlementInstance.Bounds room) {
+        int tile = gp.tileSize;
+        int radius = Math.max(1, 11 / div);
+        int margin = (radius * 2 + 6) * div;
+        int x = room.col()*tile - margin, y = room.row()*tile - margin;
+        int width = (room.width()*tile + margin*2 + div-1) / div;
+        int height = (room.height()*tile + margin*2 + div-1) / div;
+        var mask = new BufferedImage(width,height,BufferedImage.TYPE_INT_ARGB);
+        var g = mask.createGraphics();
+        g.scale(1.0/div,1.0/div);
+        g.translate(-x,-y);
+        var floor = gp.buildings.interiorFloorMask(room);
+        var interior = new java.awt.geom.Area(floor);
+        interior.add(new java.awt.geom.Area(java.awt.geom.AffineTransform.getTranslateInstance(0,-8)
+                .createTransformedShape(floor)));
+        // A south-facing beam projects up over the last floor row, including at a doorway.
+        var layout = gp.buildings.residentLayout(room);
+        int facade = (art.BuildGeometry.HEIGHT + art.BuildGeometry.THICKNESS) * tile / art.BuildGeometry.TILE;
+        for (var cell : layout.structures().keySet()) {
+            if (!room.contains(cell.col(),cell.row()) || !layout.floors().containsKey(cell.offset(0,-1))
+                    || layout.floors().containsKey(cell.offset(0,1))) continue;
+            int bottom = (cell.row()+1)*tile;
+            interior.subtract(new java.awt.geom.Area(new Rectangle(cell.col()*tile,bottom-facade,tile,facade)));
+        }
+        g.setColor(Color.WHITE);
+        g.fill(interior);
+        g.dispose();
+
+        int[] pixels = ((java.awt.image.DataBufferInt) mask.getRaster().getDataBuffer()).getData();
+        for (int i=0; i<pixels.length; i++) pixels[i] >>>= 24;
+        int[] scratch = new int[pixels.length];
+        blurMask(pixels,scratch,width,height,radius);
+        blurMask(scratch,pixels,height,width,radius);
+        int rgb = ROOM_WARMTH.getRGB() & 0xffffff;
+        for (int i=0; i<pixels.length; i++) pixels[i] = (pixels[i] << 24) | rgb;
+        // Feather inward. Discard blur samples on the outward side of the wall.
+        var clipTransform = java.awt.geom.AffineTransform.getScaleInstance(1.0/div,1.0/div);
+        clipTransform.translate(-x,-y);
+        Shape clip = clipTransform.createTransformedShape(interior);
+        var outside = new java.awt.geom.Area(new Rectangle(0,0,width,height));
+        outside.subtract(new java.awt.geom.Area(clip));
+        var trim = mask.createGraphics();
+        trim.setComposite(AlphaComposite.Clear);
+        trim.fill(outside);
+        trim.dispose();
+        return new RoomLight(mask,x,y,clip);
+    }
+
+    /** Blur one axis, storing the result transposed for the second pass. */
+    private static void blurMask(int[] input,int[] output,int width,int height,int radius) {
+        int span = radius*2+1;
+        for (int row=0; row<height; row++) {
+            int from = row*width, sum = 0;
+            for (int col=0; col<=radius && col<width; col++) sum += input[from+col];
+            for (int col=0; col<width; col++) {
+                output[col*height+row] = sum/span;
+                if (col-radius >= 0) sum -= input[from+col-radius];
+                if (col+radius+1 < width) sum += input[from+col+radius+1];
+            }
+        }
+    }
+
     /** Resolves the gather lights result used by Lighting. */
     private int gatherLights(Player cam, int camLeft, int camTop) {
+        java.util.Arrays.fill(fixtureClip,null);
         int n = 0;
         double s = gp.tileSize / 48.0;
         float objectPower = Math.min(1f, glow);
@@ -319,14 +437,26 @@ public class Lighting {
             }
         }
 
-        for (var d : gp.buildings.decorations()) {
-            if (n >= MAX_LIGHTS || glow <= .02f) break;
+        var nearLights = new Rectangle(camLeft, camTop, gp.screenWidth, gp.screenHeight);
+        nearLights.grow(gp.tileSize * 8, gp.tileSize * 8);
+        for (var d : glow <= .02f ? java.util.List.<building.Decoration>of() : gp.buildings.nearbyDecorations(nearLights)) {
+            if (n >= MAX_LIGHTS) break;
             var p = building.PropCatalog.get(d.element());
             if (p.lightRadius() <= 0) continue;
             sx[n] = (float) (d.x() * s - camLeft);
             sy[n] = (float) ((d.y() - p.height() * .45) * s - camTop);
-            rad[n] = (float) (p.lightRadius() * s);
+            rad[n] = (float) (p.lightRadius() * s * (p.id().equals("wall_lamp") ? .78 : 1));
             if (!onScreen(n)) continue;
+            if (gp.generatedWorld != null && !gp.quests.inDungeon()) {
+                int col = (int)Math.floor(d.x()/48), row = (int)Math.floor(d.y()/48);
+                for (var village : gp.generatedWorld.villages()) for (var room : village.buildings()) {
+                    if (!room.bounds().contains(col,row)) continue;
+                    var light = roomLights.computeIfAbsent(room.bounds(),this::bakeRoomLight);
+                    fixtureClip[n] = java.awt.geom.AffineTransform.getTranslateInstance(
+                            Math.floorDiv(light.x-camLeft,div), Math.floorDiv(light.y-camTop,div))
+                            .createTransformedShape(light.clip);
+                }
+            }
             float flicker = (float) (1 + .025 * Math.sin(time * .17 + d.x()));
             pow[n] = .85f * objectPower * flicker;
             warm[n] = .85f * glow * flicker;

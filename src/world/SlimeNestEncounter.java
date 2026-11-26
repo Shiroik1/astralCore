@@ -115,8 +115,10 @@ public final class SlimeNestEncounter {
                                 player.worldY - (plan.row() + plan.size() / 2) * gp.tileSize)
                         < gp.tileSize * (plan.size() / 2 + 3)) {
                     player.progression.journal.event("explore:nest", 1);
-                    if (player.progression.milestones.add("explore:nest"))
+                    if (player.progression.milestones.add("explore:nest")) {
+                        gp.quests.bounties.discoveredNest(player, id);
                         player.grantExperience(50);
+                    }
                 }
             }
         }

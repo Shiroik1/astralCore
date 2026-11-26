@@ -12,7 +12,46 @@ import java.util.Map;
 public final class CharacterCustomization {
     private final Gamepanel g;
     public int style, color = 1;
+    private static final String[] TABS = {"Hair 01–20", "Hair 21–40", "Eyes", "Mustache", "Beard"};
+    private int eyes, eyeColor, mustache, mustacheColor, beard, beardColor;
     private int page, view;
+
+    public FaceArt face() { return new FaceArt(eyes,eyeColor,mustache,mustacheColor,beard,beardColor); }
+
+    private int count() {
+        return switch (page) {
+            case 2 -> FaceArt.EYES.length;
+            case 3 -> FaceArt.MUSTACHES.length;
+            case 4 -> FaceArt.BEARDS.length;
+            default -> 20;
+        };
+    }
+
+    private int selectedStyle() {
+        return switch(page) { case 2 -> eyes; case 3 -> mustache; case 4 -> beard; default -> style; };
+    }
+
+    private void select(int id) {
+        switch(page) { case 2 -> eyes=id; case 3 -> mustache=id; case 4 -> beard=id; default -> style=id; }
+    }
+
+    private String label(int id) {
+        return switch(page) {
+            case 2 -> FaceArt.EYES[id];
+            case 3 -> FaceArt.MUSTACHES[id];
+            case 4 -> FaceArt.BEARDS[id];
+            default -> Hairstyles.NAMES[id];
+        };
+    }
+
+    private int tint() {
+        return switch(page) { case 2 -> eyeColor; case 3 -> mustacheColor; case 4 -> beardColor; default -> color; };
+    }
+
+    private void tint(int id) {
+        switch(page) { case 2 -> eyeColor=id; case 3 -> mustacheColor=id; case 4 -> beardColor=id; default -> color=id; }
+    }
+
     private boolean initialized;
     private final Map<String, BufferedImage> images =
             new LinkedHashMap<>(64, .75f, true) {
@@ -43,6 +82,8 @@ public final class CharacterCustomization {
         if (!initialized) {
             style = g.keyH.selectedGenderIndex == 1 ? 20 : 0;
             color = 5;
+            eyes = mustache = beard = eyeColor = 0;
+            mustacheColor = beardColor = color;
             initialized = true;
         }
         page = style / 20;
@@ -62,7 +103,7 @@ public final class CharacterCustomization {
 
     /** Resolves the tab result used by CharacterCustomization. */
     public Rectangle tab(int i) {
-        return new Rectangle(380 + i * 224, 83, 214, 36);
+        return new Rectangle(380 + i * 166, 83, 154, 36);
     }
 
     /** Resolves the rotate result used by CharacterCustomization. */
@@ -99,19 +140,19 @@ public final class CharacterCustomization {
                 g.keyH.selectedGenderIndex = i;
                 return;
             }
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < TABS.length; i++)
             if (tab(i).contains(x, y)) {
                 page = i;
                 return;
             }
-        for (int i = 0; i < 20; i++)
+        for (int i = 0; i < count(); i++)
             if (tile(i).contains(x, y)) {
-                style = page * 20 + i;
+                select(page < 2 ? page * 20 + i : i);
                 return;
             }
         for (int i = 0; i < Hairstyles.COLORS.length; i++)
             if (swatch(i).contains(x, y)) {
-                color = i;
+                tint(i);
                 return;
             }
         for (int i = 0; i < 3; i++)
@@ -129,21 +170,20 @@ public final class CharacterCustomization {
 
     /** Performs the key operation for CharacterCustomization. */
     public void key(int key) {
-        if (key == KeyEvent.VK_A || key == KeyEvent.VK_LEFT) {
-            style = Math.floorMod(style - 1, 40);
-            page = style / 20;
+        int step = switch(key) {
+            case KeyEvent.VK_A, KeyEvent.VK_LEFT -> -1;
+            case KeyEvent.VK_D, KeyEvent.VK_RIGHT -> 1;
+            default -> 0;
+        };
+        if (step != 0) {
+            select(Math.floorMod(selectedStyle()+step, page < 2 ? Hairstyles.COUNT : count()));
+            if (page < 2) page = style / 20;
         }
-        if (key == KeyEvent.VK_D || key == KeyEvent.VK_RIGHT) {
-            style = (style + 1) % 40;
-            page = style / 20;
-        }
-        if (key == KeyEvent.VK_W || key == KeyEvent.VK_UP)
-            color = Math.floorMod(color - 1, Hairstyles.COLORS.length);
-        if (key == KeyEvent.VK_S || key == KeyEvent.VK_DOWN)
-            color = (color + 1) % Hairstyles.COLORS.length;
+        if (key == KeyEvent.VK_W || key == KeyEvent.VK_UP) tint(Math.floorMod(tint()-1, Hairstyles.COLORS.length));
+        if (key == KeyEvent.VK_S || key == KeyEvent.VK_DOWN) tint((tint()+1)%Hairstyles.COLORS.length);
         if (key == KeyEvent.VK_Q) view = Math.floorMod(view - 1, 3);
         if (key == KeyEvent.VK_E) view = (view + 1) % 3;
-        if (key == KeyEvent.VK_TAB) page = 1 - page;
+        if (key == KeyEvent.VK_TAB) page = (page + 1) % TABS.length;
         if (key == KeyEvent.VK_ESCAPE) backToName();
         if (key == KeyEvent.VK_ENTER)
             g.ui.confirmCharacterCreation(g.keyH.selectedClassIndex, g.keyH.selectedGenderIndex);
@@ -151,8 +191,11 @@ public final class CharacterCustomization {
 
     /** Resolves the portrait result used by CharacterCustomization. */
     private BufferedImage portrait(int id, int direction, int size, boolean thumbnail) {
-        String key =
-                id
+        int hair = thumbnail && page < 2 ? id : style;
+        var preview = new FaceArt(thumbnail && page==2 ? id : eyes, eyeColor,
+                thumbnail && page==3 ? id : mustache, mustacheColor,
+                thumbnail && page==4 ? id : beard, beardColor);
+        String key = preview + "/" + hair + "/" + page + "/" + id
                         + "/"
                         + color
                         + "/"
@@ -192,8 +235,9 @@ public final class CharacterCustomization {
                                             CharacterOutfit.Theme.LEATHER,
                                             false),
                                     null);
-                    look.outfit = Hairstyles.outfit(outfit, id, color);
-                    if (thumbnail) return HairArt.thumbnail(look.outfit);
+                    look.face = preview;
+                    look.outfit = Hairstyles.outfit(outfit, hair, color);
+                    if (thumbnail) return HairArt.thumbnail(look, 132);
                     look.weapon = WeaponArt.Kind.NONE;
                     return CharacterArt.render(
                             direction == 0
@@ -224,7 +268,7 @@ public final class CharacterCustomization {
         d.setFont(font.deriveFont(12f));
         d.setColor(new Color(0xB4BDCA));
         d.drawString(
-                "40 reference hairstyles · 20 muted colors · Click a style and color to preview",
+                "Choose a feature and a color. Rotate the preview to see it in profile.",
                 36,
                 69);
         WindowStyle.draw(d, 28, 99, 326, 525);
@@ -235,55 +279,38 @@ public final class CharacterCustomization {
         for (int i = 0; i < 3; i++) button(d, font, rotate(i), views[i], view == i);
         d.setColor(Color.WHITE);
         d.setFont(font.deriveFont(Font.BOLD, 16));
-        String name =
-                (style < 20 ? "M" : "F")
-                        + String.format("%02d", style % 20 + 1)
-                        + " · "
-                        + Hairstyles.NAMES[style];
-        d.drawString(name, 46, 523);
+        d.drawString(label(selectedStyle()), 46, 523);
         d.setFont(font.deriveFont(13f));
-        d.setColor(Hairstyles.COLORS[color]);
+        d.setColor(Hairstyles.COLORS[tint()]);
         d.fillOval(47, 542, 15, 15);
         d.setColor(Color.WHITE);
-        d.drawString(Hairstyles.COLOR_NAMES[color], 71, 555);
-        d.setColor(new Color(0xB4BDCA));
-        d.setFont(font.deriveFont(10f));
-        d.drawString("Hair preview shown without headwear.", 46, 590);
-        for (int i = 0; i < 2; i++)
-            button(
-                    d,
-                    font,
-                    tab(i),
-                    i == 0 ? "Male reference 01–20" : "Female reference 01–20",
-                    page == i);
-        d.setFont(font.deriveFont(10f));
-        d.setColor(new Color(0xB4BDCA));
-        d.drawString("Both collections work with any appearance.", 846, 107);
-        for (int i = 0; i < 20; i++) {
-            int id = page * 20 + i;
+        d.drawString(Hairstyles.COLOR_NAMES[tint()], 71, 555);
+        for (int i = 0; i < TABS.length; i++) button(d,font,tab(i),TABS[i],page==i);
+        for (int i = 0; i < count(); i++) {
+            int id = page < 2 ? page * 20 + i : i;
             Rectangle r = tile(i);
-            d.setColor(id == style ? new Color(0xCFC4B0) : new Color(0xE7E0D3));
+            d.setColor(id == selectedStyle() ? new Color(0xCFC4B0) : new Color(0xE7E0D3));
             d.fillRoundRect(r.x, r.y, r.width, r.height, 9, 9);
-            if (id == style) {
+            if (id == selectedStyle()) {
                 d.setColor(new Color(0xD9B77D));
                 d.setStroke(new BasicStroke(2));
                 d.drawRoundRect(r.x - 2, r.y - 2, r.width + 4, r.height + 4, 9, 9);
             }
-            d.drawImage(portrait(id, 0, 105, true), r.x + 24, r.y - 1, null);
+            d.drawImage(portrait(id, 0, 105, true), r.x + 11, r.y - 9, null);
             d.setFont(font.deriveFont(10f));
             d.setColor(new Color(0x51474B));
-            String label = String.format("%02d. ", i + 1) + Hairstyles.NAMES[id];
+            String label = label(id);
             d.drawString(
                     label, r.x + (r.width - d.getFontMetrics().stringWidth(label)) / 2, r.y + 91);
         }
         d.setFont(font.deriveFont(12f));
         d.setColor(Color.WHITE);
-        d.drawString("HAIR COLOR", 380, 579);
+        d.drawString((page < 2 ? "Hair" : TABS[page]) + " color", 380, 579);
         for (int i = 0; i < Hairstyles.COLORS.length; i++) {
             Rectangle r = swatch(i);
             d.setColor(Hairstyles.COLORS[i]);
             d.fillRoundRect(r.x, r.y, r.width, r.height, 7, 7);
-            if (i == color) {
+            if (i == tint()) {
                 d.setColor(Color.WHITE);
                 d.setStroke(new BasicStroke(2));
                 d.drawRoundRect(r.x - 3, r.y - 3, r.width + 6, r.height + 6, 9, 9);
@@ -295,6 +322,6 @@ public final class CharacterCustomization {
         button(d, font, create(), "Create character", false);
         d.setFont(font.deriveFont(10f));
         d.setColor(new Color(0xB4BDCA));
-        d.drawString("A/D: hair   W/S: color   Q/E: rotate   Enter: create", 230, 677);
+        d.drawString("Tab: category   A/D: style   W/S: color   Q/E: rotate   Enter: create", 230, 677);
     }
 }

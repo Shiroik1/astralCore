@@ -141,6 +141,7 @@ public class Entity {
     public int value;
     public int attackValue;
     public int defenseValue;
+    public int enhancementRank;
     public String description = "";
     public int useCost;
 
@@ -775,7 +776,8 @@ public class Entity {
 
     /** Reports whether this component can stack with for Entity. */
     public boolean canStackWith(Entity other) {
-        return stackable && other != null && other.stackable && this.getClass() == other.getClass();
+        return stackable && other != null && other.stackable && enhancementRank == other.enhancementRank
+                && this.getClass() == other.getClass();
     }
 
     /** Returns the active tint color for Entity. */

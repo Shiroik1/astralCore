@@ -41,10 +41,7 @@ final class PlacementRules {
 
     /** Evaluates the tree condition for PlacementRules. */
     static boolean tree(WorldObjectType t) {
-        return t == WorldObjectType.OAK_1
-                || t == WorldObjectType.OAK_2
-                || t == WorldObjectType.PINE_1
-                || t == WorldObjectType.PINE_2;
+        return t.swaysInWind();
     }
 
     /** Evaluates the rock condition for PlacementRules. */
@@ -72,7 +69,7 @@ final class PlacementRules {
     /** Evaluates the try place condition for PlacementRules. */
     boolean tryPlace(WorldObjectType type, int col, int row, boolean starter) {
         if (!grass(col, row)
-                || (starter ? world.coreReserved(col, row) : world.decorationReserved(col, row)))
+                || decorationBlocked(type, col, row, starter))
             return false;
         var fp = palette.footprint(type);
         if (fp == null) return false;
@@ -86,7 +83,7 @@ final class PlacementRules {
                 bottom = (image.y + image.height - 1) / ts;
         for (int y = top; y <= bottom; y++)
             for (int x = left; x <= right; x++)
-                if ((starter ? world.coreReserved(x, y) : world.decorationReserved(x, y))
+                if (decorationBlocked(type, x, y, starter)
                         || world.regions().goldenMargin[x][y]
                         || world.generatorVersion < 7 && !grass(x, y)) return false;
         if (world.heights() != null) {
@@ -134,6 +131,12 @@ final class PlacementRules {
         index(entry);
         reachable = null;
         return true;
+    }
+
+    private boolean decorationBlocked(WorldObjectType type, int col, int row, boolean starter) {
+        if (starter) return world.coreReserved(col, row);
+        return world.decorationReserved(col, row)
+                && !(type.name().startsWith("FLOWERS_") && world.settlements().allowsBufferFlowers(col, row));
     }
 
     /** Resolves the nearby result used by PlacementRules. */

@@ -19,7 +19,8 @@ public class OBJ_bronzecoin extends Entity {
     /** Performs the use operation for OBJ_bronzecoin. */
     public void use(Entity entity) {
         gp.playSE(1);
-        entity.coin += value;
+        if (entity instanceof entity.Player player) player.receiveCoins(value);
+        else entity.coin = (int) Math.min(Integer.MAX_VALUE, (long) entity.coin + value);
         if (entity == gp.localPlayer()) {
             gp.ui.addMessage("+" + value + " coin!");
         }

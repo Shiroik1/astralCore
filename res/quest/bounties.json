@@ -1,0 +1,21 @@
+{
+  "offers": 5, "activeLimit": 5, "trackLimit": 3, "refreshHour": 6,
+  "adventurerLevel": 8, "adventurerNovice": 5, "veteranLevel": 16, "veteranTotal": 10,
+  "templates": [
+    {"id":"slime_trouble","tier":"NOVICE","issuer":"guard","title":"Slime Trouble","description":"Keep the grassland paths clear for people returning after dusk.","type":"KILL_ENEMY","target":"slime","min":4,"max":6,"coins":28,"xp":85,"weight":6},
+    {"id":"loose_stone","tier":"NOVICE","issuer":"guild","title":"Stone from the Trail","description":"Collect fresh stone from loose deposits or rock nodes. Keep what you gather.","type":"GATHER_RESOURCE","target":"STONE","min":4,"max":6,"coins":25,"xp":80,"weight":5},
+    {"id":"fresh_fiber","tier":"NOVICE","issuer":"villager","title":"Fresh Grass Fiber","description":"Practice cutting tall grass without wasting its useful fibers.","type":"GATHER_RESOURCE","target":"FIBER","min":6,"max":9,"coins":28,"xp":90,"weight":6},
+    {"id":"inn_repairs","tier":"NOVICE","issuer":"innkeeper","title":"Timber for the Inn","description":"Bring logs to the Guild so the Inn can patch its weathered floor.","type":"DELIVER_ITEM","target":"LOG","min":8,"max":10,"coins":32,"xp":95,"weight":5},
+    {"id":"night_watch","tier":"NOVICE","issuer":"guard","title":"The Quiet Watch","description":"The patrol needs a hand keeping the restless dead away from the road.","type":"KILL_ENEMY","target":"skeleton","min":3,"max":4,"coins":38,"xp":110,"weight":4},
+    {"id":"rope_practice","tier":"NOVICE","issuer":"guild","title":"A Sturdy Knot","description":"Make new rope for your next outing. Keep the rope when you finish.","type":"CRAFT_ITEM","target":"rope","min":3,"max":4,"coins":28,"xp":100,"weight":4},
+    {"id":"survey_nest","tier":"NOVICE","issuer":"guild","title":"Where the Slimes Gather","description":"Locate the reported Slime Nest and bring news back to the Guild.","type":"DISCOVER_LOCATION","target":"nest","min":1,"max":1,"coins":36,"xp":110,"weight":5,"repeatable":false},
+    {"id":"patrol_slimes","tier":"ADVENTURER","issuer":"guard","title":"A Safer Road","description":"Cull the wild slimes that stray across the grassland paths.","type":"KILL_ENEMY","target":"slime","min":9,"max":12,"coins":75,"xp":185,"weight":6,"item":"POTION_RED","itemCount":1},
+    {"id":"fletchers_order","tier":"ADVENTURER","issuer":"guild","title":"Fletcher's Practice","description":"Craft a fresh batch of arrows. Keep them for the road ahead.","type":"CRAFT_ITEM","target":"wooden_arrow","min":15,"max":20,"coins":75,"xp":180,"weight":4},
+    {"id":"inn_courier","tier":"ADVENTURER","issuer":"guild","title":"A Parcel for the Inn","description":"Carry a sealed Guild parcel to another village's Innkeeper, then report back here.","type":"DELIVERY","target":"innkeeper","min":1,"max":1,"coins":85,"xp":190,"weight":5},
+    {"id":"return_to_nest","tier":"ADVENTURER","issuer":"guild","title":"Check the Slime Nest","description":"Visit the nest and report back. A previous discovery is welcome.","type":"VISIT_LOCATION","target":"nest","min":1,"max":1,"coins":75,"xp":185,"weight":5},
+    {"id":"shore_scout","tier":"ADVENTURER","issuer":"guild","title":"Along the Pond Shore","description":"Visit the reported pond shoreline and bring a fresh report of the path.","type":"VISIT_LOCATION","target":"pond","min":1,"max":1,"coins":75,"xp":180,"weight":4},
+    {"id":"veteran_watch","tier":"VETERAN","issuer":"guard","title":"The Long Watch","description":"Take the fight to the restless dead outside village walls.","type":"KILL_ENEMY","target":"skeleton","min":12,"max":16,"coins":180,"xp":410,"weight":6,"item":"POTION_GREATER","itemCount":1},
+    {"id":"crowned_contract","tier":"VETERAN","issuer":"guild","title":"The Crowned Disturbance","description":"Defeat the Crowned Slime at the reported nest and return to the Guild.","type":"DEFEAT_BOSS","target":"nest","min":1,"max":1,"coins":220,"xp":480,"weight":7,"repeatable":false},
+    {"id":"map_neighbor","tier":"VETERAN","issuer":"guild","title":"Chart the Far Road","description":"Visit the neighboring village and bring a fresh report of the route.","type":"VISIT_LOCATION","target":"village","min":1,"max":1,"coins":180,"xp":400,"weight":3}
+  ]
+}

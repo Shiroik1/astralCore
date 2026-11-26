@@ -38,7 +38,10 @@ final class VegetationGenerator {
         for (int pass = 0; pass < 6; pass++)
             for (int y = 1; y < m.height - 1; y++)
                 for (int x = 1; x < m.width - 1; x++) {
-                    if (!rules.grass(x, y) || w.decorationReserved(x, y) || m.golden(x, y) > 0)
+                    if (!rules.grass(x, y)
+                            || w.decorationReserved(x, y)
+                                    && (pass != 3 || !w.settlements().allowsBufferFlowers(x, y))
+                            || m.golden(x, y) > 0)
                         continue;
                     double forest = m.forest(x, y),
                             flower = m.flowers(x, y),

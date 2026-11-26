@@ -384,8 +384,14 @@ public final class SlimeSpawner {
                     attempt < EncounterSpawnConfig.ATTEMPTS && debug.spawned < amount;
                     attempt++) {
                 debug.attempts++;
-                if (slime == null) slime = new MON_GreenSlime(gp);
                 int c = random.nextInt(left, right + 1), r = random.nextInt(top, bottom + 1);
+                // A slime's existing spawn body extends three pixels into the next column.
+                if (!gp.villageDefense.allowOrdinarySpawn(c, r)
+                        || !gp.villageDefense.allowOrdinarySpawn(c + 1, r)) {
+                    debug.reject(Reason.VILLAGE_PROTECTION);
+                    continue;
+                }
+                if (slime == null) slime = new MON_GreenSlime(gp);
                 slime.worldX = c * ts;
                 slime.worldY = r * ts;
                 Reason invalid = validateCandidate(slime, p, reach);
@@ -531,11 +537,11 @@ public final class SlimeSpawner {
                 sy = Math.floorDiv(SlimeMotion.centerY(p), ts);
         double length = Math.max(1, Math.hypot(col - sx, row - sy));
         double tx = sx + 2 * (col - sx) / length, ty = sy + 2 * (row - sy) / length;
-        Point best = new Point(sx, sy);
+        Point best = new Point(col, row);
         double distance = Double.MAX_VALUE;
         for (int y = sy - 3; y <= sy + 3; y++)
             for (int x = sx - 3; x <= sx + 3; x++)
-                if (reach.contains(x, y)) {
+                if (reach.contains(x, y) && gp.villageDefense.containing(x, y) == null) {
                     double score = Math.hypot(x - tx, y - ty);
                     if (score < distance) {
                         best = new Point(x, y);
@@ -574,6 +580,7 @@ public final class SlimeSpawner {
                 if (heights != null && !heights.playable(col, row)) return Reason.WORLD_BOUNDARY;
                 var nest = gp.generatedWorld.slimeNest();
                 if (nest != null && nest.contains(col, row)) return Reason.BOSS_ARENA;
+                if (!gp.villageDefense.allowOrdinarySpawn(col, row)) return Reason.VILLAGE_PROTECTION;
                 if (protectedCell(col, row)) return Reason.PROTECTED_AREA;
                 if (gp.buildings.coversGround(col, row)) return Reason.BUILDING;
                 var terrain = gp.tileM.terrain(col, row);
@@ -615,6 +622,12 @@ public final class SlimeSpawner {
     private void retireDistant() {
         for (int i = 0; i < gp.monster.length; i++) {
             Monster m = gp.monster[i];
+            if (m != null && m.alive && !m.dying && m.supportsVillageDefense()
+                    && m.stalledVillageExit()
+                    && !inAnyView(SlimeMotion.body(m, m.worldX, m.worldY), gp.tileSize * 2)) {
+                retire(i);
+                continue;
+            }
             if (m instanceof MON_Skeleton) {
                 if (!gp.chunks.activeAt(m.worldX, m.worldY)) {
                     long since = farSince.computeIfAbsent(m, key -> clock);
@@ -719,7 +732,7 @@ public final class SlimeSpawner {
                                             SkeletonConfig.NIGHT_GROUP_MIN,
                                             SkeletonConfig.NIGHT_GROUP_MAX + 1)
                                     : 1 + random.nextInt(2));
-            MON_Skeleton skeleton = new MON_Skeleton(gp);
+            MON_Skeleton skeleton = null;
             for (int i = 0; i < (night ? 56 : 28) && spawned < wanted; i++) {
                 int x, y;
                 if (night) {
@@ -739,6 +752,11 @@ public final class SlimeSpawner {
                     rejectSkeleton("WORLD_BOUNDARY");
                     continue;
                 }
+                if (!gp.villageDefense.allowOrdinarySpawn(x, y)) {
+                    rejectSkeleton(Reason.VILLAGE_PROTECTION.name());
+                    continue;
+                }
+                if (skeleton == null) skeleton = new MON_Skeleton(gp);
                 skeleton.worldX = x * ts;
                 skeleton.worldY = y * ts;
                 // Night skeletons visibly crawl out before becoming dangerous; slimes stay
@@ -764,11 +782,14 @@ public final class SlimeSpawner {
                     rejectSkeleton("ENTITY_CAPACITY");
                     break;
                 }
-                skeleton.investigate(p.worldX, p.worldY);
+                if (gp.villageDefense.containing(pc, pr) != null) {
+                    var goal = investigationGoal(p, reach, x, y);
+                    skeleton.investigate(goal.x * ts, goal.y * ts);
+                } else skeleton.investigate(p.worldX, p.worldY);
                 skeleton.refreshEnrage();
                 gp.monster[slot] = skeleton;
                 spawned++;
-                skeleton = new MON_Skeleton(gp);
+                skeleton = null;
             }
             if (spawned > 0) {
                 skeletonResult = "SUCCESS: " + spawned;
